@@ -409,6 +409,20 @@ function reviewTimeLog() {
   font-size: 0.9rem;
 }
 
+/* Space between "2) Review & edit" title and the Property field */
+.review-card :deep(.p-card-title) {
+  margin-bottom: 1rem;
+}
+
+.review-card :deep(.p-card-body) {
+  padding-top: 0.25rem;
+}
+
+.property-field {
+  position: relative;
+  z-index: 1;
+}
+
 .text-input-wrapper {
   position: relative;
 }
