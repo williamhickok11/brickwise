@@ -72,7 +72,12 @@
             <Tag v-if="freeFormText.trim()" :value="parsedData.confidence" :severity="confidenceSeverity" />
             <div class="hours-field span-full">
               <label class="field-label" for="parsed-hours-wheel">Hours</label>
-              <HoursWheelPicker id="parsed-hours-wheel" v-model="parsedData.hours" />
+              <HoursWheelPicker
+                id="parsed-hours-wheel"
+                ref="hoursWheelRef"
+                :model-value="parsedData.hours"
+                @update:model-value="setDraftHours"
+              />
             </div>
             <FloatLabel>
               <Select
@@ -184,8 +189,18 @@ const parsedData = ref<ParsedREPSEntry | null>(null)
 const isRecording = ref(false)
 const recognition = ref<SpeechRecognition | null>(null)
 const showAfterSave = ref(false)
+const hoursWheelRef = ref<{ flush: () => number } | null>(null)
 
 const properties = computed(() => propertyStore.properties)
+
+/** Keep top-level hours and nested payload.hours in lockstep for save. */
+function setDraftHours(hours: number) {
+  if (!parsedData.value) return
+  parsedData.value.hours = hours
+  if (parsedData.value.payload) {
+    parsedData.value.payload.hours = hours
+  }
+}
 
 /** Blank draft so Review & edit opens without free-form text. */
 function createBlankParsedEntry(): ParsedREPSEntry {
@@ -342,16 +357,23 @@ function toggleVoiceInput() {
 async function handleSave() {
   if (!parsedData.value || !canSave.value) return
 
+  // Flush wheel → draft so the band value is what we submit (not a stale model).
+  const hoursFromWheel = hoursWheelRef.value?.flush?.()
+  if (typeof hoursFromWheel === 'number') {
+    setDraftHours(hoursFromWheel)
+  }
+
+  const draft = parsedData.value
   const entry: CreateTimeEntryRequest = {
-    ...(parsedData.value.payload ?? {}),
+    ...(draft.payload ?? {}),
     property_id: selectedPropertyId.value,
-    date: parsedData.value.date,
-    category: parsedData.value.category,
-    description: parsedData.value.description,
-    hours: parsedData.value.hours,
-    notes: parsedData.value.payload?.notes ?? '',
-    mileage: parsedData.value.mileage,
-    full_drive: parsedData.value.full_drive,
+    date: draft.date,
+    category: draft.category,
+    description: draft.description,
+    hours: draft.hours,
+    notes: draft.payload?.notes ?? '',
+    mileage: draft.mileage,
+    full_drive: draft.full_drive,
   }
 
   try {

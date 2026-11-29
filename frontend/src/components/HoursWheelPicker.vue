@@ -3,7 +3,7 @@
     class="hours-wheel"
     role="listbox"
     :aria-label="ariaLabel"
-    :aria-valuenow="modelValue"
+    :aria-valuenow="displayValue"
     tabindex="0"
     @keydown.up.prevent="nudge(-1)"
     @keydown.down.prevent="nudge(1)"
@@ -13,21 +13,22 @@
     <div
       ref="scroller"
       class="hours-wheel__scroller"
-      @scroll="onScroll"
+      @scroll.passive="onScroll"
+      @scrollend="commitCenteredValue"
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"
       @pointerup="onPointerUp"
       @pointercancel="onPointerUp"
-      @wheel="onWheel"
+      @wheel.passive="onWheel"
     >
       <div class="hours-wheel__spacer" :style="{ height: `${padPx}px` }" />
       <div
         v-for="opt in options"
         :key="opt"
         class="hours-wheel__item"
-        :class="{ 'is-selected': opt === snappedValue }"
+        :class="{ 'is-selected': opt === displayValue }"
         role="option"
-        :aria-selected="opt === snappedValue"
+        :aria-selected="opt === displayValue"
         :style="{ height: `${itemHeight}px` }"
       >
         {{ formatHours(opt) }}
@@ -40,7 +41,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
 const props = withDefaults(
   defineProps<{
@@ -69,19 +70,23 @@ const wheelHeight = `${itemHeight * visibleCount}px`
 const itemHeightPx = `${itemHeight}px`
 
 const scroller = ref<HTMLElement | null>(null)
-const snappedValue = ref(0.5)
-const suppressEmit = ref(false)
+/** Last value shown in the selection band (source of truth while interacting). */
+const displayValue = ref(snapToStep(props.modelValue))
 
 let scrollRaf = 0
 let wheelTimer = 0
+let ignoreModelWatch = false
 let dragging = false
 let dragStartY = 0
 let dragStartScroll = 0
 
+/** Half-hour options as clean floats from integer half-steps (avoids 1.999… bugs). */
 const options = computed(() => {
+  const minHalf = Math.round(props.min * 2)
+  const maxHalf = Math.round(props.max * 2)
   const out: number[] = []
-  for (let h = props.min; h <= props.max + 1e-9; h = Math.round((h + 0.5) * 10) / 10) {
-    out.push(h)
+  for (let half = minHalf; half <= maxHalf; half++) {
+    out.push(half / 2)
   }
   return out
 })
@@ -102,32 +107,49 @@ function indexOfValue(value: number): number {
   return idx >= 0 ? idx : 0
 }
 
+function valueFromScrollTop(scrollTop: number): number {
+  const idx = Math.round(scrollTop / itemHeight)
+  const clamped = Math.min(options.value.length - 1, Math.max(0, idx))
+  return options.value[clamped]
+}
+
 function scrollToIndex(index: number, behavior: ScrollBehavior = 'smooth') {
   const el = scroller.value
   if (!el) return
   el.scrollTo({ top: index * itemHeight, behavior })
 }
 
-function syncFromModel(value: number, smooth: boolean) {
-  const snapped = snapToStep(value)
-  snappedValue.value = snapped
-  suppressEmit.value = true
-  nextTick(() => {
-    scrollToIndex(indexOfValue(snapped), smooth ? 'smooth' : 'auto')
-    requestAnimationFrame(() => {
-      suppressEmit.value = false
+/** Push the centered wheel value to the parent v-model. */
+function commitValue(next: number) {
+  const snapped = snapToStep(next)
+  displayValue.value = snapped
+  if (snapped !== snapToStep(props.modelValue)) {
+    ignoreModelWatch = true
+    emit('update:modelValue', snapped)
+    nextTick(() => {
+      ignoreModelWatch = false
     })
-  })
+  }
 }
 
-function emitFromScrollTop(scrollTop: number) {
-  const idx = Math.round(scrollTop / itemHeight)
-  const clamped = Math.min(options.value.length - 1, Math.max(0, idx))
-  const next = options.value[clamped]
-  snappedValue.value = next
-  if (!suppressEmit.value && next !== props.modelValue) {
-    emit('update:modelValue', next)
+function commitCenteredValue() {
+  const el = scroller.value
+  if (!el) return
+  const next = valueFromScrollTop(el.scrollTop)
+  const idx = indexOfValue(next)
+  // Hard-snap scroll position so UI and value stay aligned
+  if (Math.abs(el.scrollTop - idx * itemHeight) > 1) {
+    scrollToIndex(idx, 'smooth')
   }
+  commitValue(next)
+}
+
+function syncScrollerFromModel(value: number, smooth: boolean) {
+  const snapped = snapToStep(value)
+  displayValue.value = snapped
+  nextTick(() => {
+    scrollToIndex(indexOfValue(snapped), smooth ? 'smooth' : 'auto')
+  })
 }
 
 function onScroll() {
@@ -135,11 +157,13 @@ function onScroll() {
   scrollRaf = requestAnimationFrame(() => {
     const el = scroller.value
     if (!el) return
-    emitFromScrollTop(el.scrollTop)
+    // Update highlight live; commit continuously so save always sees the band value
+    const next = valueFromScrollTop(el.scrollTop)
+    displayValue.value = next
+    commitValue(next)
   })
 }
 
-/** Desktop: click-drag to spin the wheel (touch already scrolls natively). */
 function onPointerDown(event: PointerEvent) {
   if (event.pointerType === 'touch') return
   const el = scroller.value
@@ -154,8 +178,7 @@ function onPointerMove(event: PointerEvent) {
   if (!dragging) return
   const el = scroller.value
   if (!el) return
-  const delta = dragStartY - event.clientY
-  el.scrollTop = dragStartScroll + delta
+  el.scrollTop = dragStartScroll + (dragStartY - event.clientY)
 }
 
 function onPointerUp(event: PointerEvent) {
@@ -165,46 +188,49 @@ function onPointerUp(event: PointerEvent) {
   if (el?.hasPointerCapture(event.pointerId)) {
     el.releasePointerCapture(event.pointerId)
   }
-  snapScroller()
+  commitCenteredValue()
 }
 
-/** Prefer native wheel scrolling; ensure half-hour snap afterward. */
 function onWheel() {
   window.clearTimeout(wheelTimer)
-  wheelTimer = window.setTimeout(snapScroller, 80)
-}
-
-function snapScroller() {
-  const el = scroller.value
-  if (!el) return
-  const idx = Math.round(el.scrollTop / itemHeight)
-  const clamped = Math.min(options.value.length - 1, Math.max(0, idx))
-  scrollToIndex(clamped, 'smooth')
-  emitFromScrollTop(clamped * itemHeight)
+  wheelTimer = window.setTimeout(commitCenteredValue, 100)
 }
 
 function nudge(dir: -1 | 1) {
-  const idx = indexOfValue(snappedValue.value) + dir
+  const idx = indexOfValue(displayValue.value) + dir
   if (idx < 0 || idx >= options.value.length) return
   const next = options.value[idx]
-  emit('update:modelValue', next)
-  syncFromModel(next, true)
+  commitValue(next)
+  scrollToIndex(idx, 'smooth')
 }
+
+/** Public flush for parents that save immediately — guarantees payload matches the band. */
+function flush(): number {
+  commitCenteredValue()
+  return displayValue.value
+}
+
+defineExpose({ flush, displayValue })
 
 onMounted(() => {
   const snapped = snapToStep(props.modelValue)
-  syncFromModel(snapped, false)
-  if (props.modelValue !== snapped) {
-    emit('update:modelValue', snapped)
+  syncScrollerFromModel(snapped, false)
+  if (snapped !== props.modelValue) {
+    commitValue(snapped)
   }
+})
+
+onBeforeUnmount(() => {
+  if (scrollRaf) cancelAnimationFrame(scrollRaf)
+  window.clearTimeout(wheelTimer)
 })
 
 watch(
   () => props.modelValue,
   (value) => {
-    if (dragging) return
-    if (snapToStep(value) === snappedValue.value) return
-    syncFromModel(value, true)
+    if (ignoreModelWatch || dragging) return
+    if (snapToStep(value) === displayValue.value) return
+    syncScrollerFromModel(value, true)
   },
 )
 </script>
