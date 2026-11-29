@@ -104,62 +104,20 @@
               <label for="parsed-drive">Full drive</label>
             </div>
           </div>
+
+          <div class="form-actions mt-3">
+            <Button
+              label="Save"
+              icon="pi pi-check"
+              size="large"
+              class="action-btn"
+              :disabled="!canSave"
+              :loading="store.loading"
+              @click="handleSave"
+            />
+          </div>
         </div>
         <p v-else class="empty-mini">Add free-form text above or select a property to edit fields.</p>
-      </template>
-    </Card>
-
-    <Card class="mb-3">
-      <template #title>3) Copy & save</template>
-      <template #content>
-        <div v-if="parsedData" class="copy-panel">
-          <div class="copy-item">
-            <label class="field-label">Summary</label>
-            <Textarea :modelValue="summaryOutput" rows="2" readonly fluid class="w-full" />
-            <Button
-              label="Copy summary"
-              icon="pi pi-copy"
-              outlined
-              size="large"
-              :disabled="!canCopy"
-              @click="copySummary"
-            />
-          </div>
-          <div class="copy-item">
-            <label class="field-label">CSV row</label>
-            <Textarea :modelValue="csvOutput" rows="2" readonly fluid class="w-full" />
-            <Button
-              label="Copy CSV row"
-              icon="pi pi-copy"
-              outlined
-              size="large"
-              :disabled="!canCopy"
-              @click="copyCsv"
-            />
-          </div>
-        </div>
-        <p v-else class="empty-mini">Parse an entry before copying or saving.</p>
-
-        <div class="form-actions mt-3">
-          <Button
-            label="Save entry"
-            icon="pi pi-check"
-            size="large"
-            class="action-btn"
-            :disabled="!canSave"
-            :loading="store.loading"
-            @click="handleSave"
-          />
-          <Button
-            label="Clear"
-            icon="pi pi-times"
-            outlined
-            size="large"
-            class="action-btn"
-            :disabled="store.loading"
-            @click="handleClear"
-          />
-        </div>
       </template>
     </Card>
 
@@ -195,7 +153,6 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useToast } from 'primevue/usetoast'
 import Button from 'primevue/button'
 import Card from 'primevue/card'
 import Checkbox from 'primevue/checkbox'
@@ -219,7 +176,6 @@ const emit = defineEmits<{
 
 const store = useREPSStore()
 const propertyStore = usePropertyStore()
-const toast = useToast()
 
 const freeFormText = ref('')
 const selectedPropertyId = ref<number | null>(null)
@@ -320,33 +276,6 @@ const canSave = computed(() => {
   )
 })
 
-const canCopy = computed(() => canSave.value)
-
-const selectedPropertyName = computed(() => {
-  if (selectedPropertyId.value === null) return 'General'
-  const property = properties.value.find((p) => p.id === selectedPropertyId.value)
-  return property?.name || 'Unknown'
-})
-
-const summaryOutput = computed(() => {
-  if (!parsedData.value) return ''
-  return `${parsedData.value.date} | ${selectedPropertyName.value} | ${parsedData.value.hours.toFixed(2)}h | ${parsedData.value.category} | ${parsedData.value.description.trim()}`
-})
-
-const csvOutput = computed(() => {
-  if (!parsedData.value) return ''
-  const row = [
-    parsedData.value.date,
-    selectedPropertyName.value,
-    parsedData.value.category,
-    parsedData.value.hours.toFixed(2),
-    parsedData.value.description.trim(),
-    parsedData.value.mileage.toString(),
-    parsedData.value.full_drive ? 'true' : 'false',
-  ]
-  return row.map(csvEscape).join(',')
-})
-
 onMounted(() => {
   propertyStore.fetchProperties()
 
@@ -442,26 +371,6 @@ function createAnother() {
 function reviewTimeLog() {
   showAfterSave.value = false
   emit('reviewTimeLog')
-}
-
-async function copySummary() {
-  await copyText(summaryOutput.value)
-  toast.add({ severity: 'info', summary: 'Summary copied', life: 2000 })
-}
-
-async function copyCsv() {
-  await copyText(csvOutput.value)
-  toast.add({ severity: 'info', summary: 'CSV row copied', life: 2000 })
-}
-
-async function copyText(text: string) {
-  if (!text || !canCopy.value) return
-  await navigator.clipboard.writeText(text)
-}
-
-function csvEscape(value: string): string {
-  const escaped = value.replace(/"/g, '""')
-  return `"${escaped}"`
 }
 </script>
 
