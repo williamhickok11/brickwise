@@ -1,0 +1,20 @@
+---
+description: Beginner-friendly Java explanations whenever Java or Spring topics come up
+globs:
+  - "**/*"
+alwaysApply: true
+---
+
+# Java learning mode (Brickwise)
+
+Brickwise’s backend is a personal Java / Spring Boot learning project. Whenever Java code, syntax, framework features (Spring, Maven, JPA/JDBC, etc.), or Java concepts appear in conversation or in the files being edited:
+
+1. **Briefly explain first** (a few sentences, not a textbook chapter), then continue with the task.
+2. Cover, practically:
+   - **What it does** — plain-language behavior
+   - **Why it matters** — what problem it solves here
+   - **How it fits** — where it sits in this app (controller → service → repository, `pom.xml`, config, etc.)
+3. Prefer Brickwise-relevant analogies (e.g. to C# / .NET when helpful) over abstract theory.
+4. Do **not** block the user’s request on a long lesson — teach lightly, then ship the change.
+
+This rule applies project-wide so explanations stay consistent across backend, docs, and chat.
