@@ -1,5 +1,5 @@
 ---
-description: Beginner-friendly Java explanations whenever Java or Spring topics come up
+description: Explain Java/Spring with a mid-level C# lens — skip shared OOP basics; focus on Java-specific differences
 globs:
   - "**/*"
 alwaysApply: true
@@ -7,14 +7,41 @@ alwaysApply: true
 
 # Java learning mode (Brickwise)
 
-Brickwise’s backend is a personal Java / Spring Boot learning project. Whenever Java code, syntax, framework features (Spring, Maven, JPA/JDBC, etc.), or Java concepts appear in conversation or in the files being edited:
+Brickwise’s backend is a personal Java / Spring Boot learning project.
 
-1. **Briefly explain first** (a few sentences, not a textbook chapter), then continue with the task.
-2. Cover, practically:
+## Audience (calibrate every explanation)
+
+The user is a **solid mid-level C# /.NET developer** (may be rusty). They already understand:
+
+- Dependency injection and IoC containers
+- Common design patterns (including mediator)
+- General OOP (classes, interfaces, inheritance, composition)
+
+They do **not** need explanations of basic C#/language trivia (`var`, primitive types, simple null checks, what a class or interface is, etc.).
+
+## When Java / Spring topics come up
+
+1. **Briefly explain first** (a few sentences), then continue with the task.
+2. Cover, practically, only what is **new or different in Java**:
    - **What it does** — plain-language behavior
    - **Why it matters** — what problem it solves here
    - **How it fits** — where it sits in this app (controller → service → repository, `pom.xml`, config, etc.)
-3. Prefer Brickwise-relevant analogies (e.g. to C# / .NET when helpful) over abstract theory.
-4. Do **not** block the user’s request on a long lesson — teach lightly, then ship the change.
+3. Prefer **C# → Java mapping** over textbook theory (“this is like `IOptions<T>` / `AddScoped` / Dapper / EF Core…”).
+4. Do **not** block the request on a long lesson — teach lightly, then ship the change.
+
+## Focus on (Java-specific / .NET-different)
+
+Explain these when they appear; assume the C# counterpart is already known:
+
+- **Checked exceptions** (and typical Spring/JDBC patterns around them)
+- **No C#-style properties** — getters/setters, records, or Lombok if used
+- **Maven vs NuGet** (`pom.xml`, wrappers, scopes)
+- **Spring DI vs .NET DI** (`@Service` / constructor injection vs `AddScoped`, `@ConfigurationProperties` vs `IOptions`)
+- **JPA / JDBC vs EF Core / Dapper** (Brickwise leans on `JdbcTemplate`, not full EF-style ORM)
+- **Java idioms with no direct C# twin** (e.g. `Optional`, package-private visibility, annotation-heavy config)
+
+## Skip
+
+Anything with a direct C# counterpart the user would already know: classes, interfaces, basic null handling, simple loops/collections concepts, “what is DI,” etc. A one-line alias (“like `List<T>`”) is enough when useful.
 
 This rule applies project-wide so explanations stay consistent across backend, docs, and chat.
