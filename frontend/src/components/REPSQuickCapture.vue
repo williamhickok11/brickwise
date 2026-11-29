@@ -35,7 +35,6 @@
     <Card class="mb-3 review-card">
       <template #title>2) Review & edit</template>
       <template #content>
-        <!-- FloatLabel restored; General uses sentinel 0 (not null) so the label stays floated. -->
         <FloatLabel class="property-field mb-3">
           <Select
             id="capture-property"
@@ -43,8 +42,10 @@
             :options="propertyOptions"
             optionLabel="label"
             optionValue="value"
+            placeholder="Select property"
             fluid
             class="w-full"
+            :pt="propertySelectPt"
             @update:modelValue="onPropertySelected"
           />
           <label for="capture-property">Property</label>
@@ -184,23 +185,35 @@ const emit = defineEmits<{
 const store = useREPSStore()
 const propertyStore = usePropertyStore()
 
-/** Sentinel for "General" — null broke FloatLabel (label overlapped the value). */
-const GENERAL_PROPERTY_ID = 0
-
 const freeFormText = ref('')
-const selectedPropertyId = ref<number>(GENERAL_PROPERTY_ID)
+/**
+ * undefined = not chosen yet (placeholder "Select property").
+ * null = General (API property_id).
+ * number = a real property id.
+ */
+const selectedPropertyId = ref<number | null | undefined>(undefined)
 const parsedData = ref<ParsedREPSEntry | null>(null)
-
-/** API property_id: null means General. */
-function resolvePropertyId(): number | null {
-  return selectedPropertyId.value === GENERAL_PROPERTY_ID ? null : selectedPropertyId.value
-}
 const isRecording = ref(false)
 const recognition = ref<SpeechRecognition | null>(null)
 const showAfterSave = ref(false)
 const hoursWheelRef = ref<{ flush: () => number } | null>(null)
 
 const properties = computed(() => propertyStore.properties)
+
+/**
+ * PrimeVue treats null as empty, so selecting General would drop the float label.
+ * Keep FloatLabel animation by marking the Select filled whenever a choice was made.
+ */
+const propertySelectPt = computed(() =>
+  selectedPropertyId.value !== undefined
+    ? { root: { class: 'p-inputwrapper-filled' } }
+    : undefined,
+)
+
+/** Value for the API / draft — undefined (no pick yet) becomes null. */
+function resolvePropertyId(): number | null {
+  return selectedPropertyId.value === undefined ? null : selectedPropertyId.value
+}
 
 /** Keep top-level hours and nested payload.hours in lockstep for save. */
 function setDraftHours(hours: number) {
@@ -267,7 +280,7 @@ function onPropertySelected() {
 watch(selectedPropertyId, () => applyFullDriveMileage())
 
 const propertyOptions = computed(() => [
-  { label: 'General', value: GENERAL_PROPERTY_ID },
+  { label: 'General', value: null },
   ...properties.value.map((p) => ({ label: p.name, value: p.id })),
 ])
 
@@ -432,6 +445,15 @@ function reviewTimeLog() {
   position: relative;
   z-index: 1;
   display: block;
+}
+
+/* Keep floated label clear of the Select value (incl. General / null). */
+.property-field :deep(.p-select.p-inputwrapper-filled + label),
+.property-field :deep(.p-select:focus-within + label),
+.property-field:has(.p-select-label:not(.p-placeholder)) :deep(label) {
+  top: 0;
+  transform: translateY(-50%);
+  font-size: var(--p-floatlabel-font-size, 0.75rem);
 }
 
 .text-input-wrapper {
