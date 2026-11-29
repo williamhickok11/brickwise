@@ -44,12 +44,18 @@
             optionValue="value"
             fluid
             class="w-full"
+            @update:modelValue="onPropertySelected"
           />
           <label for="capture-property">Property</label>
         </FloatLabel>
 
-        <div v-if="parsedData && freeFormText.trim()" class="parsed-preview">
-          <Message v-if="parsedData.confidence === 'low'" severity="warn" class="mb-3" :closable="false">
+        <div v-if="parsedData" class="parsed-preview">
+          <Message
+            v-if="parsedData.confidence === 'low' && freeFormText.trim()"
+            severity="warn"
+            class="mb-3"
+            :closable="false"
+          >
             Hours were not confidently parsed. Enter hours manually before saving.
           </Message>
           <div class="preview-grid">
@@ -63,7 +69,7 @@
               />
               <label for="parsed-date">Date</label>
             </FloatLabel>
-            <Tag :value="parsedData.confidence" :severity="confidenceSeverity" />
+            <Tag v-if="freeFormText.trim()" :value="parsedData.confidence" :severity="confidenceSeverity" />
             <FloatLabel>
               <InputNumber id="parsed-hours" v-model="parsedData.hours" :min="0" :max="24" :step="0.25" fluid />
               <label for="parsed-hours">Hours</label>
@@ -89,12 +95,17 @@
               <label for="parsed-mileage">Mileage</label>
             </FloatLabel>
             <div class="checkbox-row">
-              <Checkbox v-model="parsedData.full_drive" inputId="parsed-drive" binary />
+              <Checkbox
+                v-model="parsedData.full_drive"
+                inputId="parsed-drive"
+                binary
+                @change="applyFullDriveMileage"
+              />
               <label for="parsed-drive">Full drive</label>
             </div>
           </div>
         </div>
-        <p v-else class="empty-mini">Add free-form text above to preview parsed fields.</p>
+        <p v-else class="empty-mini">Add free-form text above or select a property to edit fields.</p>
       </template>
     </Card>
 
@@ -183,7 +194,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import Button from 'primevue/button'
 import Card from 'primevue/card'
@@ -218,6 +229,56 @@ const recognition = ref<SpeechRecognition | null>(null)
 const showAfterSave = ref(false)
 
 const properties = computed(() => propertyStore.properties)
+
+/** Blank draft so Review & edit opens without free-form text. */
+function createBlankParsedEntry(): ParsedREPSEntry {
+  const today = new Date().toISOString().split('T')[0]
+  const payload: CreateTimeEntryRequest = {
+    property_id: selectedPropertyId.value,
+    date: today,
+    category: 'Property Management',
+    description: '',
+    hours: 0,
+    notes: '',
+    mileage: 0,
+    full_drive: false,
+  }
+  return {
+    hours: 0,
+    category: 'Property Management',
+    description: '',
+    date: today,
+    mileage: 0,
+    full_drive: false,
+    confidence: 'low',
+    property_id: selectedPropertyId.value,
+    resident_name: null,
+    payload,
+    defaults_applied: ['category→Property Management (voice/default)'],
+  }
+}
+
+function ensureParsedDraft() {
+  if (!parsedData.value) {
+    parsedData.value = createBlankParsedEntry()
+  }
+}
+
+/** When Full drive is on, fill mileage from the property's default round-trip. */
+function applyFullDriveMileage() {
+  if (!parsedData.value?.full_drive || selectedPropertyId.value == null) return
+  const property = properties.value.find((p) => p.id === selectedPropertyId.value)
+  if (property && property.default_mileage > 0) {
+    parsedData.value.mileage = property.default_mileage
+  }
+}
+
+function onPropertySelected() {
+  ensureParsedDraft()
+  applyFullDriveMileage()
+}
+
+watch(selectedPropertyId, () => applyFullDriveMileage())
 
 const propertyOptions = computed(() => [
   { label: 'General', value: null },
@@ -330,9 +391,9 @@ function handleTextChange() {
     if (parsed.property_id != null) {
       selectedPropertyId.value = parsed.property_id
     }
-  } else {
-    parsedData.value = null
+    applyFullDriveMileage()
   }
+  // Clearing capture text does not close Review & edit once a draft is open
 }
 
 function toggleVoiceInput() {
