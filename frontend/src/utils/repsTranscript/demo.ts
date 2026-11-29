@@ -8,6 +8,10 @@ const samples = [
   'Um, yesterday I spent about 1.5 hours at Saindon talking to Taylor Henry about rent, uh, he said he can Venmo.',
   'Today 2 hours maintenance at Woodbridge, fixed the faucet, drove 22 miles full drive.',
   'May 20th spent 4 hours at 3500 Saindon Street collecting rent from Taylor, card and tips.',
+  // Regression: mileage alone must NOT set full_drive
+  'Spent 1 hour at Park Avenue, drove 1 mile.',
+  // No activity keyword → default Property Management
+  'Today half an hour at Mossdale checking on things.',
 ]
 
 for (const raw of samples) {
