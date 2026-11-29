@@ -46,15 +46,15 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 const props = withDefaults(
   defineProps<{
     modelValue: number
-    /** Inclusive max hours (half-hour steps). */
+    /** Inclusive max hours (quarter-hour steps). */
     max?: number
-    /** Inclusive min hours (half-hour steps). */
+    /** Inclusive min hours (quarter-hour steps). */
     min?: number
     ariaLabel?: string
   }>(),
   {
     max: 12,
-    min: 0.5,
+    min: 0.25,
     ariaLabel: 'Hours',
   },
 )
@@ -80,25 +80,28 @@ let dragging = false
 let dragStartY = 0
 let dragStartScroll = 0
 
-/** Half-hour options as clean floats from integer half-steps (avoids 1.999… bugs). */
+/** Quarter-hour options from integer quarter-steps (avoids 1.999… bugs). */
 const options = computed(() => {
-  const minHalf = Math.round(props.min * 2)
-  const maxHalf = Math.round(props.max * 2)
+  const minQ = Math.round(props.min * 4)
+  const maxQ = Math.round(props.max * 4)
   const out: number[] = []
-  for (let half = minHalf; half <= maxHalf; half++) {
-    out.push(half / 2)
+  for (let q = minQ; q <= maxQ; q++) {
+    out.push(q / 4)
   }
   return out
 })
 
 function snapToStep(raw: number): number {
   if (!Number.isFinite(raw) || raw <= 0) return props.min
-  const stepped = Math.round(raw * 2) / 2
+  const stepped = Math.round(raw * 4) / 4
   return Math.min(props.max, Math.max(props.min, stepped))
 }
 
 function formatHours(h: number): string {
-  return Number.isInteger(h) ? String(h) : h.toFixed(1)
+  const q = Math.round(h * 4) / 4
+  if (Number.isInteger(q)) return String(q)
+  if (Number.isInteger(q * 2)) return q.toFixed(1)
+  return q.toFixed(2)
 }
 
 function indexOfValue(value: number): number {
