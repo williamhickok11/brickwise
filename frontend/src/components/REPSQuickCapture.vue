@@ -32,10 +32,12 @@
       </template>
     </Card>
 
-    <Card class="mb-3">
+    <Card class="mb-3 review-card">
       <template #title>2) Review & edit</template>
       <template #content>
-        <FloatLabel class="mb-3">
+        <!-- Static label (not FloatLabel): null/"General" left FloatLabel sitting on the value. -->
+        <div class="property-field mb-3">
+          <label class="field-label" for="capture-property">Property</label>
           <Select
             id="capture-property"
             v-model="selectedPropertyId"
@@ -46,8 +48,7 @@
             class="w-full"
             @update:modelValue="onPropertySelected"
           />
-          <label for="capture-property">Property</label>
-        </FloatLabel>
+        </div>
 
         <div v-if="parsedData" class="parsed-preview">
           <Message
