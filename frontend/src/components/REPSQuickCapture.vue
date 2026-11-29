@@ -89,7 +89,12 @@
               <label for="parsed-mileage">Mileage</label>
             </FloatLabel>
             <div class="checkbox-row">
-              <Checkbox v-model="parsedData.full_drive" inputId="parsed-drive" binary />
+              <Checkbox
+                v-model="parsedData.full_drive"
+                inputId="parsed-drive"
+                binary
+                @change="applyFullDriveMileage"
+              />
               <label for="parsed-drive">Full drive</label>
             </div>
           </div>
@@ -183,7 +188,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useToast } from 'primevue/usetoast'
 import Button from 'primevue/button'
 import Card from 'primevue/card'
@@ -218,6 +223,17 @@ const recognition = ref<SpeechRecognition | null>(null)
 const showAfterSave = ref(false)
 
 const properties = computed(() => propertyStore.properties)
+
+/** When Full drive is on, fill mileage from the property's default round-trip. */
+function applyFullDriveMileage() {
+  if (!parsedData.value?.full_drive || selectedPropertyId.value == null) return
+  const property = properties.value.find((p) => p.id === selectedPropertyId.value)
+  if (property && property.default_mileage > 0) {
+    parsedData.value.mileage = property.default_mileage
+  }
+}
+
+watch(selectedPropertyId, () => applyFullDriveMileage())
 
 const propertyOptions = computed(() => [
   { label: 'General', value: null },
@@ -330,6 +346,7 @@ function handleTextChange() {
     if (parsed.property_id != null) {
       selectedPropertyId.value = parsed.property_id
     }
+    applyFullDriveMileage()
   } else {
     parsedData.value = null
   }
