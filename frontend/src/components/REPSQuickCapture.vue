@@ -70,10 +70,10 @@
               <label for="parsed-date">Date</label>
             </FloatLabel>
             <Tag v-if="freeFormText.trim()" :value="parsedData.confidence" :severity="confidenceSeverity" />
-            <FloatLabel>
-              <InputNumber id="parsed-hours" v-model="parsedData.hours" :min="0" :max="24" :step="0.25" fluid />
-              <label for="parsed-hours">Hours</label>
-            </FloatLabel>
+            <div class="hours-field span-full">
+              <label class="field-label" for="parsed-hours-wheel">Hours</label>
+              <HoursWheelPicker id="parsed-hours-wheel" v-model="parsedData.hours" />
+            </div>
             <FloatLabel>
               <Select
                 id="parsed-category"
@@ -164,6 +164,7 @@ import Message from 'primevue/message'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import Textarea from 'primevue/textarea'
+import HoursWheelPicker from '@/components/HoursWheelPicker.vue'
 import { useREPSStore } from '@/stores/reps'
 import { usePropertyStore } from '@/stores/property'
 import { parseREPSText, type ParsedREPSEntry } from '@/utils/repsParser'
@@ -194,13 +195,13 @@ function createBlankParsedEntry(): ParsedREPSEntry {
     date: today,
     category: 'Property Management',
     description: '',
-    hours: 0,
+    hours: 1,
     notes: '',
     mileage: 0,
     full_drive: false,
   }
   return {
-    hours: 0,
+    hours: 1,
     category: 'Property Management',
     description: '',
     date: today,
@@ -210,7 +211,10 @@ function createBlankParsedEntry(): ParsedREPSEntry {
     property_id: selectedPropertyId.value,
     resident_name: null,
     payload,
-    defaults_applied: ['category→Property Management (voice/default)'],
+    defaults_applied: [
+      'category→Property Management (voice/default)',
+      'hours→1 (wheel default)',
+    ],
   }
 }
 
@@ -421,14 +425,9 @@ function reviewTimeLog() {
   gap: 0.5rem;
 }
 
-.copy-panel {
+.hours-field {
   display: grid;
-  gap: 1rem;
-}
-
-.copy-item {
-  display: grid;
-  gap: 0.5rem;
+  gap: 0.35rem;
 }
 
 .empty-mini {
