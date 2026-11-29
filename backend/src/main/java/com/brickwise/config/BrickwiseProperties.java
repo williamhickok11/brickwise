@@ -15,6 +15,11 @@ public class BrickwiseProperties {
     private String propertyImagesDir = "./data/property-images";
     /** From-address used when emailing REPS CSV exports. */
     private String mailFrom = "noreply@brickwise.local";
+    /**
+     * Append-only JSONL path for local IRS REPS backups (dual-write alongside Postgres/Supabase).
+     * Relative paths are resolved from the process working directory (usually {@code backend/}).
+     */
+    private String repsLogPath = "./data/reps-log.jsonl";
     private final Qbo qbo = new Qbo();
 
     public String getDbPath() { return dbPath; }
@@ -25,6 +30,8 @@ public class BrickwiseProperties {
     public void setPropertyImagesDir(String propertyImagesDir) { this.propertyImagesDir = propertyImagesDir; }
     public String getMailFrom() { return mailFrom; }
     public void setMailFrom(String mailFrom) { this.mailFrom = mailFrom; }
+    public String getRepsLogPath() { return repsLogPath; }
+    public void setRepsLogPath(String repsLogPath) { this.repsLogPath = repsLogPath; }
     public Qbo getQbo() { return qbo; }
 
     public static class Qbo {

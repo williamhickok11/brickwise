@@ -16,12 +16,22 @@ import java.util.List;
 public class TimeEntryService {
     private final TimeEntryRepository repo;
     private final PropertyRepository propertyRepo;
+    private final RepsLocalBackupService localBackup;
 
-    public TimeEntryService(TimeEntryRepository repo, PropertyRepository propertyRepo) {
+    public TimeEntryService(
+            TimeEntryRepository repo,
+            PropertyRepository propertyRepo,
+            RepsLocalBackupService localBackup) {
         this.repo = repo;
         this.propertyRepo = propertyRepo;
+        this.localBackup = localBackup;
     }
 
+    /**
+     * Dual-write: Postgres/Supabase first, then append-only local JSONL (IRS backup).
+     * If the DB write fails, nothing is appended locally. If the local append fails after
+     * a successful DB write, the API returns an error (row already exists in Supabase).
+     */
     public TimeEntry create(CreateTimeEntryRequest req) {
         DomainValidator.validateTimeEntry(req);
         if (req.getPropertyId() != null) {
@@ -29,7 +39,9 @@ public class TimeEntryService {
         }
         TimeEntry entry = fromRequest(req);
         applyFullDriveMileage(entry);
-        return repo.create(entry);
+        TimeEntry saved = repo.create(entry);
+        localBackup.append("create", saved);
+        return saved;
     }
 
     public TimeEntry get(int id) {
@@ -53,7 +65,9 @@ public class TimeEntryService {
         } catch (IllegalStateException e) {
             throw ApiException.notFound();
         }
-        return get(id);
+        TimeEntry saved = get(id);
+        localBackup.append("update", saved);
+        return saved;
     }
 
     public void delete(int id) {
@@ -62,6 +76,7 @@ public class TimeEntryService {
         } catch (IllegalStateException e) {
             throw ApiException.notFound();
         }
+        localBackup.appendDelete(id);
     }
 
     /** Builds a CSV download body for the given REPS time entries. */

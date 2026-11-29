@@ -29,6 +29,8 @@ brickwise:
   documents-dir: ${DOCUMENTS_DIR:./data/documents}
   property-images-dir: ${PROPERTY_IMAGES_DIR:./data/property-images}
   mail-from: ${MAIL_FROM:noreply@brickwise.local}
+  # Append-only local IRS backup (JSON Lines). Gitignored under backend/data/.
+  reps-log-path: ${REPS_LOG_PATH:./data/reps-log.jsonl}
   qbo:
     client-id: ${QBO_CLIENT_ID:}
     client-secret: ${QBO_CLIENT_SECRET:}

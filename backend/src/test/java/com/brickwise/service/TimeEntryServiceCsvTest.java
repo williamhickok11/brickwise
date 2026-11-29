@@ -14,7 +14,10 @@ import static org.mockito.Mockito.mock;
 class TimeEntryServiceCsvTest {
     @Test
     void toCsv_includesHeaderAndQuotedFields() {
-        TimeEntryService service = new TimeEntryService(mock(TimeEntryRepository.class), mock(PropertyRepository.class));
+        TimeEntryService service = new TimeEntryService(
+                mock(TimeEntryRepository.class),
+                mock(PropertyRepository.class),
+                mock(RepsLocalBackupService.class));
         TimeEntry e = new TimeEntry();
         e.setDate(LocalDate.of(2026, 3, 15));
         e.setCategory("Property Management");
