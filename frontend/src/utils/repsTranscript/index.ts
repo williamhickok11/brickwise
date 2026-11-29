@@ -19,6 +19,7 @@ export function transcriptToTimeEntry(
   const normalizedText = normalizeTranscript(rawTranscript)
   const entities = extractEntities(normalizedText, options?.defaultDate)
   return mapToTimeEntry(normalizedText, entities, {
+    defaultCategory: 'Property Management',
     ...options,
     rawTranscript,
   })

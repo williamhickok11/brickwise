@@ -42,15 +42,10 @@ export function mapToTimeEntry(
     defaultsApplied.push(hours > 0 ? `hours→${hours}` : 'hours→needs review')
   }
 
-  let category = entities.category ?? options.defaultCategory ?? ''
+  const fallbackCategory = options.defaultCategory ?? 'Property Management'
+  let category = entities.category ?? fallbackCategory
   if (!entities.category) {
-    // Soft default for rent/tenant chatter when keywords missed exact map
-    if (/\b(tenant|resident|lease)\b/i.test(normalizedText)) {
-      category = 'Property Management'
-      defaultsApplied.push('category→Property Management (tenant/lease cue)')
-    } else if (!category) {
-      defaultsApplied.push('category→needs review')
-    }
+    defaultsApplied.push(`category→${fallbackCategory} (voice/default)`)
   }
 
   const description = buildDescription(normalizedText, entities, options.rawTranscript)

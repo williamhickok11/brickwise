@@ -190,7 +190,7 @@ const editing = computed(() => !!props.entry)
 const form = ref<CreateTimeEntryRequest>({
   property_id: props.initialPropertyId ?? null,
   date: props.initialDate ?? new Date().toISOString().split('T')[0],
-  category: '',
+  category: 'Property Management',
   description: '',
   hours: 0,
   notes: '',
@@ -327,7 +327,7 @@ function handleSaveAndAddAnother() {
   form.value = {
     property_id: savedPropertyId,
     date: savedDate,
-    category: '',
+    category: 'Property Management',
     description: '',
     hours: 0,
     notes: '',

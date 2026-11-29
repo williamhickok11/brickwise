@@ -117,9 +117,11 @@ function matchHours(lower: string): number | null {
 }
 
 function matchMileage(lower: string): { mileage: number | null; fullDrive: boolean } {
-  let mileage: number | null = null
-  let fullDrive = /\bfull drive\b/.test(lower) || /\bround trip\b/.test(lower)
+  // Full drive is an explicit cue only — do NOT infer it from any mileage > 0.
+  // (That coupling made "1 mile" check Full drive and then overwrite miles from the property default.)
+  const fullDrive = /\bfull drive\b/.test(lower) || /\bround trip\b/.test(lower)
 
+  let mileage: number | null = null
   const patterns = [
     /(\d+\.?\d*)\s*(?:miles?|mi)\b/i,
     /drove\s+(\d+\.?\d*)/i,
@@ -131,7 +133,6 @@ function matchMileage(lower: string): { mileage: number | null; fullDrive: boole
       const n = parseFloat(match[1])
       if (n > 0) {
         mileage = n
-        fullDrive = true
         break
       }
     }
