@@ -53,7 +53,7 @@ const props = withDefaults(
     ariaLabel?: string
   }>(),
   {
-    max: 12,
+    max: 20,
     min: 0.25,
     ariaLabel: 'Hours',
   },
