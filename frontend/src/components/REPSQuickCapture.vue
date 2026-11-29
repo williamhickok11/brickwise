@@ -308,7 +308,12 @@ onUnmounted(() => {
 
 function handleTextChange() {
   if (freeFormText.value.trim()) {
-    parsedData.value = parseREPSText(freeFormText.value)
+    const parsed = parseREPSText(freeFormText.value)
+    parsedData.value = parsed
+    // Auto-select property when the transcript dictionary matched one (ids 1–6)
+    if (parsed.property_id != null) {
+      selectedPropertyId.value = parsed.property_id
+    }
   } else {
     parsedData.value = null
   }
@@ -328,12 +333,13 @@ async function handleSave() {
   if (!parsedData.value || !canSave.value) return
 
   const entry: CreateTimeEntryRequest = {
+    ...(parsedData.value.payload ?? {}),
     property_id: selectedPropertyId.value,
     date: parsedData.value.date,
     category: parsedData.value.category,
     description: parsedData.value.description,
     hours: parsedData.value.hours,
-    notes: '',
+    notes: parsedData.value.payload?.notes ?? '',
     mileage: parsedData.value.mileage,
     full_drive: parsedData.value.full_drive,
   }
