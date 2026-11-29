@@ -132,7 +132,7 @@
         </TabPanel>
 
         <TabPanel value="1">
-          <REPSQuickCapture />
+          <REPSQuickCapture @review-time-log="goToTimeLog" />
         </TabPanel>
       </TabPanels>
     </Tabs>
@@ -323,6 +323,11 @@ function getPropertyName(propertyId: number | null): string {
   if (propertyId === null) return 'General'
   const property = properties.value.find((p) => p.id === propertyId)
   return property?.name || 'Unknown'
+}
+
+function goToTimeLog() {
+  activeTab.value = '0'
+  applyFilters()
 }
 
 function openAddForm() {
