@@ -28,6 +28,7 @@ Or: `mvn -q -DskipTests package && java -jar target/brickwise-backend-0.1.0-SNAP
 | `MAIL_PORT` | `587` | SMTP port |
 | `MAIL_USERNAME` / `MAIL_PASSWORD` | — | SMTP credentials |
 | `MAIL_FROM` | `noreply@brickwise.local` | From address for REPS emails |
+| `REPS_LOG_PATH` | `./data/reps-log.jsonl` | Append-only local IRS backup (JSON Lines under gitignored `backend/data/`) |
 
 ### Supabase (hosted Postgres)
 
@@ -60,3 +61,7 @@ REPS time tracking uses:
 - `POST /api/v1/time-entries/export/email` (email CSV + summary; body: `{ "to": "...", "subject?": "...", filters… }`)
 
 On first startup with an empty `time_entries` table, sample REPS rows (and a sample property if needed) are seeded automatically.
+
+### Local IRS dual-write
+
+Every successful REPS **create / update / delete** is written to Postgres/Supabase first, then **appended** (never overwritten) as one JSON line to `backend/data/reps-log.jsonl` (override with `REPS_LOG_PATH`). Quick Capture and the normal entry form both go through `TimeEntryService`, so they share this path. If the local append fails after a DB success, the API returns an error so the miss is visible.
