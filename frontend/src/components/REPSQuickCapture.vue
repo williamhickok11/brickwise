@@ -35,9 +35,8 @@
     <Card class="mb-3 review-card">
       <template #title>2) Review & edit</template>
       <template #content>
-        <!-- Static label (not FloatLabel): null/"General" left FloatLabel sitting on the value. -->
-        <div class="property-field mb-3">
-          <label class="field-label" for="capture-property">Property</label>
+        <!-- FloatLabel restored; General uses sentinel 0 (not null) so the label stays floated. -->
+        <FloatLabel class="property-field mb-3">
           <Select
             id="capture-property"
             v-model="selectedPropertyId"
@@ -48,7 +47,8 @@
             class="w-full"
             @update:modelValue="onPropertySelected"
           />
-        </div>
+          <label for="capture-property">Property</label>
+        </FloatLabel>
 
         <div v-if="parsedData" class="parsed-preview">
           <Message
@@ -184,9 +184,17 @@ const emit = defineEmits<{
 const store = useREPSStore()
 const propertyStore = usePropertyStore()
 
+/** Sentinel for "General" — null broke FloatLabel (label overlapped the value). */
+const GENERAL_PROPERTY_ID = 0
+
 const freeFormText = ref('')
-const selectedPropertyId = ref<number | null>(null)
+const selectedPropertyId = ref<number>(GENERAL_PROPERTY_ID)
 const parsedData = ref<ParsedREPSEntry | null>(null)
+
+/** API property_id: null means General. */
+function resolvePropertyId(): number | null {
+  return selectedPropertyId.value === GENERAL_PROPERTY_ID ? null : selectedPropertyId.value
+}
 const isRecording = ref(false)
 const recognition = ref<SpeechRecognition | null>(null)
 const showAfterSave = ref(false)
@@ -206,8 +214,9 @@ function setDraftHours(hours: number) {
 /** Blank draft so Review & edit opens without free-form text. */
 function createBlankParsedEntry(): ParsedREPSEntry {
   const today = new Date().toISOString().split('T')[0]
+  const propertyId = resolvePropertyId()
   const payload: CreateTimeEntryRequest = {
-    property_id: selectedPropertyId.value,
+    property_id: propertyId,
     date: today,
     category: 'Property Management',
     description: '',
@@ -224,7 +233,7 @@ function createBlankParsedEntry(): ParsedREPSEntry {
     mileage: 0,
     full_drive: false,
     confidence: 'low',
-    property_id: selectedPropertyId.value,
+    property_id: propertyId,
     resident_name: null,
     payload,
     defaults_applied: [
@@ -242,8 +251,9 @@ function ensureParsedDraft() {
 
 /** When Full drive is on, fill mileage from the property's default round-trip. */
 function applyFullDriveMileage() {
-  if (!parsedData.value?.full_drive || selectedPropertyId.value == null) return
-  const property = properties.value.find((p) => p.id === selectedPropertyId.value)
+  const propertyId = resolvePropertyId()
+  if (!parsedData.value?.full_drive || propertyId == null) return
+  const property = properties.value.find((p) => p.id === propertyId)
   if (property && property.default_mileage > 0) {
     parsedData.value.mileage = property.default_mileage
   }
@@ -257,7 +267,7 @@ function onPropertySelected() {
 watch(selectedPropertyId, () => applyFullDriveMileage())
 
 const propertyOptions = computed(() => [
-  { label: 'General', value: null },
+  { label: 'General', value: GENERAL_PROPERTY_ID },
   ...properties.value.map((p) => ({ label: p.name, value: p.id })),
 ])
 
@@ -367,7 +377,7 @@ async function handleSave() {
   const draft = parsedData.value
   const entry: CreateTimeEntryRequest = {
     ...(draft.payload ?? {}),
-    property_id: selectedPropertyId.value,
+    property_id: resolvePropertyId(),
     date: draft.date,
     category: draft.category,
     description: draft.description,
@@ -421,6 +431,7 @@ function reviewTimeLog() {
 .property-field {
   position: relative;
   z-index: 1;
+  display: block;
 }
 
 .text-input-wrapper {
