@@ -152,21 +152,33 @@
       </template>
     </Card>
 
-    <div v-if="recentEntries.length > 0">
-      <h3 class="section-heading">Recent entries</h3>
-      <div class="recent-list">
-        <Card v-for="entry in recentEntries" :key="entry.id" class="recent-card">
-          <template #content>
-            <div class="recent-header">
-              <span class="recent-date">{{ formatDate(entry.date) }}</span>
-              <Tag :value="`${entry.hours}h`" />
-            </div>
-            <p class="recent-meta">{{ getPropertyName(entry.property_id) }} · {{ entry.category }}</p>
-            <p class="recent-desc">{{ entry.description }}</p>
-          </template>
-        </Card>
+    <Dialog
+      v-model:visible="showAfterSave"
+      modal
+      header="Entry saved"
+      :style="{ width: 'min(100%, 28rem)' }"
+      :breakpoints="{ '768px': '95vw' }"
+      :closable="true"
+    >
+      <p class="after-save-text">What would you like to do next?</p>
+      <div class="dialog-actions">
+        <Button
+          label="Create another entry"
+          icon="pi pi-plus"
+          size="large"
+          class="action-btn"
+          @click="createAnother"
+        />
+        <Button
+          label="Review full time log"
+          icon="pi pi-list"
+          outlined
+          size="large"
+          class="action-btn"
+          @click="reviewTimeLog"
+        />
       </div>
-    </div>
+    </Dialog>
   </div>
 </template>
 
@@ -177,6 +189,7 @@ import Button from 'primevue/button'
 import Card from 'primevue/card'
 import Checkbox from 'primevue/checkbox'
 import DatePicker from 'primevue/datepicker'
+import Dialog from 'primevue/dialog'
 import FloatLabel from 'primevue/floatlabel'
 import InputNumber from 'primevue/inputnumber'
 import Message from 'primevue/message'
@@ -189,6 +202,10 @@ import { parseREPSText, type ParsedREPSEntry } from '@/utils/repsParser'
 import { CATEGORIES } from '@/types/time_entry'
 import type { CreateTimeEntryRequest } from '@/types/time_entry'
 
+const emit = defineEmits<{
+  reviewTimeLog: []
+}>()
+
 const store = useREPSStore()
 const propertyStore = usePropertyStore()
 const toast = useToast()
@@ -198,9 +215,9 @@ const selectedPropertyId = ref<number | null>(null)
 const parsedData = ref<ParsedREPSEntry | null>(null)
 const isRecording = ref(false)
 const recognition = ref<SpeechRecognition | null>(null)
+const showAfterSave = ref(false)
 
 const properties = computed(() => propertyStore.properties)
-const recentEntries = computed(() => store.entries.slice(0, 5))
 
 const propertyOptions = computed(() => [
   { label: 'General', value: null },
@@ -270,7 +287,6 @@ const csvOutput = computed(() => {
 })
 
 onMounted(() => {
-  store.fetchEntries()
   propertyStore.fetchProperties()
 
   if (isVoiceSupported.value) {
@@ -347,8 +363,7 @@ async function handleSave() {
   try {
     await store.createEntry(entry)
     handleClear()
-    await store.fetchEntries()
-    toast.add({ severity: 'success', summary: 'Entry saved', life: 3000 })
+    showAfterSave.value = true
   } catch {
     // Error handled by store
   }
@@ -357,6 +372,15 @@ async function handleSave() {
 function handleClear() {
   freeFormText.value = ''
   parsedData.value = null
+}
+
+function createAnother() {
+  showAfterSave.value = false
+}
+
+function reviewTimeLog() {
+  showAfterSave.value = false
+  emit('reviewTimeLog')
 }
 
 async function copySummary() {
@@ -377,21 +401,6 @@ async function copyText(text: string) {
 function csvEscape(value: string): string {
   const escaped = value.replace(/"/g, '""')
   return `"${escaped}"`
-}
-
-function formatDate(dateString: string): string {
-  const date = new Date(dateString)
-  return date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
-}
-
-function getPropertyName(propertyId: number | null): string {
-  if (propertyId === null) return 'General'
-  const property = properties.value.find((p) => p.id === propertyId)
-  return property?.name || 'Unknown'
 }
 </script>
 
@@ -468,36 +477,15 @@ function getPropertyName(propertyId: number | null): string {
   width: 100%;
 }
 
-.section-heading {
-  margin: 0 0 1rem;
-  font-size: 1.1rem;
-}
-
-.recent-list {
-  display: grid;
-  gap: 0.75rem;
-}
-
-.recent-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 0.35rem;
-}
-
-.recent-date {
-  font-weight: 600;
-}
-
-.recent-meta {
-  margin: 0 0 0.25rem;
-  font-size: 0.85rem;
+.after-save-text {
+  margin: 0 0 1.25rem;
   color: var(--text-secondary);
 }
 
-.recent-desc {
-  margin: 0;
-  font-size: 0.95rem;
+.dialog-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
 }
 
 @media (min-width: 768px) {
