@@ -47,7 +47,7 @@ On startup you should see `Using Postgres database (DATABASE_URL)`.
 
 To use local SQLite again, unset `DATABASE_URL` and restart.
 
-Copy `backend/.env.example` for a local template. Cloud / production hosts must inject `DATABASE_URL` as a secret — without it the Java API will not see Supabase data.
+Copy `backend/.env.example` for a local template. Cloud Agent boots run `.cursor/start.sh`, which reads `DATABASE_URL` from the Cursor Runtime Secret of that name (or from a gitignored `backend/.env` only when the secret is absent). The script does not print the URI and does not fall back to SQLite. A manual `mvn spring-boot:run` with `DATABASE_URL` unset still uses the local SQLite file.
 
 ## API
 
