@@ -11,6 +11,8 @@ public class CreateResidenceRequest {
     private String endDate;
     @JsonProperty("is_active")
     private boolean isActive = true;
+    @JsonProperty("is_minor")
+    private boolean isMinor = false;
     private double monthlyRent;
 
     public int getPropertyId() { return propertyId; }
@@ -27,6 +29,8 @@ public class CreateResidenceRequest {
     public void setEndDate(String endDate) { this.endDate = endDate; }
     public boolean isActive() { return isActive; }
     public void setActive(boolean active) { isActive = active; }
+    public boolean isMinor() { return isMinor; }
+    public void setMinor(boolean minor) { isMinor = minor; }
     public double getMonthlyRent() { return monthlyRent; }
     public void setMonthlyRent(double monthlyRent) { this.monthlyRent = monthlyRent; }
 }

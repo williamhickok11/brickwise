@@ -7,6 +7,7 @@ export interface Residence {
   start_date: string
   end_date: string | null
   is_active: boolean
+  is_minor: boolean
   monthly_rent: number
   created_at: string
   updated_at: string
@@ -20,6 +21,7 @@ export interface CreateResidenceRequest {
   start_date: string
   end_date?: string | null
   is_active: boolean
+  is_minor?: boolean
   monthly_rent?: number
 }
 
@@ -31,6 +33,7 @@ export interface UpdateResidenceRequest {
   start_date: string
   end_date?: string | null
   is_active: boolean
+  is_minor?: boolean
   monthly_rent?: number
 }
 
