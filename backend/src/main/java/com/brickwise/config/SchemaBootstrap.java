@@ -31,6 +31,7 @@ final class SchemaBootstrap {
                   start_date DATE NOT NULL,
                   end_date DATE NULL,
                   is_active BOOLEAN NOT NULL DEFAULT TRUE,
+                  is_minor BOOLEAN NOT NULL DEFAULT FALSE,
                   monthly_rent REAL DEFAULT 0,
                   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -123,6 +124,8 @@ final class SchemaBootstrap {
                   synced_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
                 )
                 """);
+        // CREATE TABLE IF NOT EXISTS does not add columns to a table that already exists.
+        st.execute("ALTER TABLE residences ADD COLUMN IF NOT EXISTS is_minor BOOLEAN NOT NULL DEFAULT FALSE");
         st.execute("CREATE INDEX IF NOT EXISTS idx_property_images_property_id ON property_images(property_id)");
     }
 }

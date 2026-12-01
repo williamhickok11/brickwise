@@ -107,6 +107,10 @@
               <Checkbox v-model="form.is_active" inputId="r-active" binary />
               <label for="r-active">Active resident</label>
             </div>
+            <div class="checkbox-row">
+              <Checkbox v-model="form.is_minor" inputId="r-minor" binary />
+              <label for="r-minor">Minor</label>
+            </div>
             <Button
               type="submit"
               :label="editingId ? 'Save changes' : 'Add resident'"
@@ -134,7 +138,10 @@
             <div v-for="r in residenceStore.currentResidents" :key="r.id" class="resident-row">
               <div class="resident-top">
                 <div>
-                  <div class="resident-name">{{ r.name }}</div>
+                  <div class="resident-name">
+                    {{ r.name }}
+                    <span v-if="r.is_minor" class="minor-flag">Minor</span>
+                  </div>
                   <div class="resident-meta">
                     <span>Move-in: {{ r.start_date }}</span>
                     <span v-if="r.monthly_rent > 0"> · Rent: {{ formatCurrency(r.monthly_rent) }}/mo</span>
@@ -249,7 +256,10 @@
               >
                 <div class="resident-top">
                   <div>
-                    <div class="resident-name">{{ r.name }}</div>
+                    <div class="resident-name">
+                      {{ r.name }}
+                      <span v-if="r.is_minor" class="minor-flag">Minor</span>
+                    </div>
                     <div class="resident-meta">
                       <span>Move-in: {{ r.start_date }} · End: {{ r.end_date ?? '—' }}</span>
                       <span v-if="r.phone"> · {{ r.phone }}</span>
@@ -357,6 +367,7 @@ const form = ref<CreateResidenceRequest>({
   start_date: todayISO(),
   end_date: undefined,
   is_active: true,
+  is_minor: false,
   monthly_rent: 0,
 })
 
@@ -529,6 +540,7 @@ function resetForm() {
     start_date: todayISO(),
     end_date: undefined,
     is_active: true,
+    is_minor: false,
     monthly_rent: 0,
   }
 }
@@ -551,6 +563,7 @@ function openEdit(r: Residence) {
     start_date: r.start_date,
     end_date: r.end_date ?? undefined,
     is_active: r.is_active,
+    is_minor: r.is_minor ?? false,
     monthly_rent: r.monthly_rent ?? 0,
   }
 }
@@ -571,6 +584,7 @@ async function handleSubmit() {
     start_date: form.value.start_date,
     end_date: form.value.end_date || undefined,
     is_active: form.value.is_active,
+    is_minor: form.value.is_minor ?? false,
     monthly_rent: form.value.monthly_rent ?? 0,
   }
 
@@ -638,6 +652,7 @@ async function confirmMoveOut() {
     start_date: r.start_date,
     end_date: moveOutEndDate.value,
     is_active: false,
+    is_minor: r.is_minor ?? false,
     monthly_rent: r.monthly_rent ?? 0,
   }
 
@@ -759,6 +774,20 @@ async function confirmMoveOut() {
 .resident-name {
   font-weight: 700;
   margin-bottom: 0.2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.minor-flag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--p-primary-700, #0b524c);
+  background: var(--accent-soft, #e6f5f4);
+  border-radius: 999px;
+  padding: 0.1rem 0.45rem;
 }
 
 .resident-meta {
