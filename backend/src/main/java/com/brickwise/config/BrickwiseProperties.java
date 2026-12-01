@@ -10,7 +10,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties(prefix = "brickwise")
 public class BrickwiseProperties {
-    private String dbPath = "./brickwise.db";
     private String documentsDir = "./data/documents";
     private String propertyImagesDir = "./data/property-images";
     /** From-address used when emailing REPS CSV exports. */
@@ -22,8 +21,6 @@ public class BrickwiseProperties {
     private String repsLogPath = "./data/reps-log.jsonl";
     private final Qbo qbo = new Qbo();
 
-    public String getDbPath() { return dbPath; }
-    public void setDbPath(String dbPath) { this.dbPath = dbPath; }
     public String getDocumentsDir() { return documentsDir; }
     public void setDocumentsDir(String documentsDir) { this.documentsDir = documentsDir; }
     public String getPropertyImagesDir() { return propertyImagesDir; }
