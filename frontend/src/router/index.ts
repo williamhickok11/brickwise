@@ -3,6 +3,7 @@ import PropertiesView from '../views/PropertiesView.vue'
 import PropertyEditView from '../views/PropertyEditView.vue'
 import DashboardView from '../views/DashboardView.vue'
 import ResidencesView from '../views/ResidencesView.vue'
+import LeaseBuilderView from '../views/LeaseBuilderView.vue'
 import REPSView from '../views/REPSView.vue'
 import QuickBooksSettingsView from '../views/QuickBooksSettingsView.vue'
 
@@ -32,6 +33,11 @@ const router = createRouter({
       path: '/residences',
       name: 'residences',
       component: ResidencesView,
+    },
+    {
+      path: '/residences/:id/lease-builder',
+      name: 'lease-builder',
+      component: LeaseBuilderView,
     },
     {
       path: '/reps',
