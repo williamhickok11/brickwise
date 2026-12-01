@@ -23,14 +23,16 @@
           <Button label="Go to properties" icon="pi pi-building" as="router-link" to="/properties" />
         </div>
         <div v-else class="property-picker">
-          <Button
-            v-for="property in properties"
-            :key="property.id"
-            :label="property.name"
-            :outlined="selectedPropertyId !== property.id"
-            size="large"
-            class="property-chip"
-            @click="selectProperty(property.id)"
+          <label class="field-label" for="residence-property">Property</label>
+          <Select
+            id="residence-property"
+            v-model="selectedPropertyId"
+            :options="properties"
+            optionLabel="name"
+            optionValue="id"
+            placeholder="Select a property"
+            fluid
+            aria-label="Property"
           />
         </div>
       </template>
@@ -319,6 +321,7 @@ import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import Message from 'primevue/message'
 import ProgressSpinner from 'primevue/progressspinner'
+import Select from 'primevue/select'
 import { useToast } from 'primevue/usetoast'
 import { documentApi } from '@/api/client'
 import { usePropertyStore } from '@/stores/property'
@@ -516,10 +519,6 @@ async function downloadLease(residenceId: number) {
   }
 }
 
-function selectProperty(propertyId: number) {
-  selectedPropertyId.value = propertyId
-}
-
 function resetForm() {
   editingId.value = null
   form.value = {
@@ -657,13 +656,14 @@ async function confirmMoveOut() {
 
 .property-picker {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-width: 28rem;
 }
 
-.property-chip {
-  flex: 1 1 auto;
-  min-width: 8rem;
+.field-label {
+  font-weight: 600;
+  font-size: 0.9rem;
 }
 
 .detail-header {
