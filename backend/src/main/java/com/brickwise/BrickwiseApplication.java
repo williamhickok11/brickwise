@@ -13,7 +13,7 @@ import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
  * {@code [ApiController]} discovery.
  *
  * <p>We exclude {@link DataSourceAutoConfiguration} because {@code DatabaseConfig} builds the
- * DataSource manually (SQLite vs Postgres from env), the same idea as custom connection-string
+ * DataSource manually from the required {@code DATABASE_URL}, the same idea as custom connection-string
  * wiring in ASP.NET.
  */
 @SpringBootApplication(exclude = DataSourceAutoConfiguration.class)

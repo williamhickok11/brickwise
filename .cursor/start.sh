@@ -15,7 +15,7 @@ if [[ -z "${DATABASE_URL:-}" && -f .env ]]; then
 fi
 
 if [[ -z "${DATABASE_URL:-}" ]]; then
-  echo "DATABASE_URL is unset. Add the Supabase dev Postgres URI as a Cursor Runtime Secret named DATABASE_URL." >&2
+  echo "DATABASE_URL is required. Set the Supabase Postgres URI as a Cursor Runtime Secret named DATABASE_URL. The API will not start without it." >&2
   exit 1
 fi
 
