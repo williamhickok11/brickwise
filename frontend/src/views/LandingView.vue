@@ -67,12 +67,12 @@ onMounted(() => {
 .welcome-section h1 {
   font-size: 2.5rem;
   margin: 0 0 0.5rem 0;
-  color: #2c3e50;
+  color: var(--text-primary, #0f172a);
 }
 
 .subtitle {
   font-size: 1.25rem;
-  color: #666;
+  color: var(--text-secondary, #475569);
   margin: 0;
 }
 
@@ -94,12 +94,12 @@ onMounted(() => {
 .stat-value {
   font-size: 2.5rem;
   font-weight: 700;
-  color: #3498db;
+  color: var(--accent, #0d9488);
   margin-bottom: 0.5rem;
 }
 
 .stat-label {
-  color: #666;
+  color: var(--text-secondary, #475569);
   font-size: 0.875rem;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -107,7 +107,7 @@ onMounted(() => {
 
 .quick-actions h2 {
   margin: 0 0 1.5rem 0;
-  color: #2c3e50;
+  color: var(--text-primary, #0f172a);
 }
 
 .actions-grid {
@@ -130,7 +130,7 @@ onMounted(() => {
 .action-card:hover:not(.disabled) {
   transform: translateY(-2px);
   box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
-  border-color: #3498db;
+  border-color: var(--accent, #0d9488);
 }
 
 .action-card.disabled {
@@ -146,12 +146,12 @@ onMounted(() => {
 
 .action-card h3 {
   margin: 0 0 0.5rem 0;
-  color: #2c3e50;
+  color: var(--text-primary, #0f172a);
 }
 
 .action-card p {
   margin: 0;
-  color: #666;
+  color: var(--text-secondary, #475569);
   font-size: 0.9rem;
 }
 </style>

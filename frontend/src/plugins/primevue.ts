@@ -3,21 +3,21 @@ import Aura from '@primevue/themes/aura'
 import { definePreset } from '@primevue/themes'
 import type { App } from 'vue'
 
-/** Deep teal primary — strong accent on warm neutrals. */
+/** Sea teal on slate — primary scale for buttons, links, and focus rings. */
 const BrickwisePreset = definePreset(Aura, {
   semantic: {
     primary: {
-      50: '#e6f5f4',
-      100: '#c0e6e3',
-      200: '#96d5d1',
-      300: '#66c0ba',
-      400: '#3aa39c',
-      500: '#0f766e',
-      600: '#0d635c',
-      700: '#0b524c',
-      800: '#08403c',
-      900: '#062e2b',
-      950: '#041f1d',
+      50: '#f0fdfa',
+      100: '#ccfbf1',
+      200: '#99f6e4',
+      300: '#5eead4',
+      400: '#2dd4bf',
+      500: '#0d9488',
+      600: '#0f766e',
+      700: '#115e59',
+      800: '#134e4a',
+      900: '#042f2e',
+      950: '#022c22',
     },
   },
 })

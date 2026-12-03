@@ -32,7 +32,7 @@ const navItems = [
   display: flex;
   justify-content: space-around;
   align-items: stretch;
-  background: color-mix(in srgb, var(--surface, #fffdf9) 92%, transparent);
+  background: color-mix(in srgb, var(--surface, #ffffff) 92%, transparent);
   backdrop-filter: blur(10px);
   border-top: 1px solid var(--border-subtle, #e4ddd2);
   padding: 0.35rem 0 calc(0.35rem + env(safe-area-inset-bottom, 0px));
@@ -64,7 +64,7 @@ const navItems = [
 }
 
 .nav-item.active {
-  color: var(--p-primary-500, var(--accent, #0f766e));
+  color: var(--p-primary-500, var(--accent, #0d9488));
 }
 
 .nav-label {
