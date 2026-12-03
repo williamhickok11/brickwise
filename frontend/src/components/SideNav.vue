@@ -33,8 +33,8 @@ const navItems = [
 .side-nav {
   width: var(--sidebar-width);
   background:
-    linear-gradient(165deg, #2f2a26 0%, #241f1c 55%, #1c1917 100%);
-  color: #f7f2ea;
+    linear-gradient(165deg, #1e293b 0%, #0f172a 55%, #020617 100%);
+  color: #f8fafc;
   height: 100vh;
   position: fixed;
   left: 0;
@@ -42,7 +42,7 @@ const navItems = [
   display: flex;
   flex-direction: column;
   z-index: 100;
-  border-right: 1px solid rgba(255, 253, 249, 0.06);
+  border-right: 1px solid rgba(248, 250, 252, 0.08);
 }
 
 .nav-header {
@@ -50,12 +50,12 @@ const navItems = [
   align-items: center;
   gap: 0.75rem;
   padding: 1.35rem 1rem;
-  border-bottom: 1px solid rgba(255, 253, 249, 0.08);
+  border-bottom: 1px solid rgba(248, 250, 252, 0.08);
 }
 
 .brand-icon {
   font-size: 1.25rem;
-  color: var(--p-primary-300, #66c0ba);
+  color: var(--p-primary-300, #5eead4);
 }
 
 .nav-header h2 {
@@ -79,21 +79,21 @@ const navItems = [
   min-height: 2.75rem;
   margin: 0.15rem 0;
   border-radius: 0.55rem;
-  color: rgba(247, 242, 234, 0.72);
+  color: rgba(248, 250, 252, 0.72);
   text-decoration: none;
   border-left: none;
 }
 
 .nav-link:hover {
-  background: rgba(255, 253, 249, 0.08);
-  color: #fffdf9;
+  background: rgba(248, 250, 252, 0.08);
+  color: #f8fafc;
   transform: translateY(-1px);
 }
 
 .nav-link.router-link-active {
-  background: color-mix(in srgb, var(--accent, #0f766e) 28%, transparent);
-  color: #fffdf9;
-  box-shadow: inset 3px 0 0 var(--p-primary-400, #3aa39c);
+  background: color-mix(in srgb, var(--accent, #0d9488) 32%, transparent);
+  color: #f8fafc;
+  box-shadow: inset 3px 0 0 var(--p-primary-400, #2dd4bf);
 }
 
 .nav-link .pi {
