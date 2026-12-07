@@ -66,6 +66,7 @@ public class ResidenceService {
             r.setEndDate(LocalDate.parse(req.getEndDate()));
         }
         r.setActive(req.isActive());
+        r.setMinor(req.isMinor());
         r.setMonthlyRent(req.getMonthlyRent());
         return r;
     }
