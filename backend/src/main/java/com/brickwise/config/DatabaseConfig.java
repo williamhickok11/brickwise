@@ -22,7 +22,7 @@ import java.sql.Statement;
  * EnsureCreated / migrations at startup. We use {@link JdbcTemplate} (think Dapper) rather than
  * a full ORM so the SQL stays visible — helpful while learning Java data access.
  *
- * <p>If {@code DATABASE_URL} is set → Postgres; otherwise → SQLite file at {@code brickwise.db-path}.
+ * <p>{@code DATABASE_URL} is required. Startup fails if it is missing or Postgres cannot be reached.
  */
 @Configuration
 @EnableConfigurationProperties(BrickwiseProperties.class)
@@ -30,29 +30,29 @@ public class DatabaseConfig {
     private static final Logger log = LoggerFactory.getLogger(DatabaseConfig.class);
 
     @Bean
-    public DataSource dataSource(Environment env, BrickwiseProperties props) throws SQLException {
-        String databaseUrl = env.getProperty("DATABASE_URL", "").trim();
+    public DataSource dataSource(Environment env) {
+        String databaseUrl = requireDatabaseUrl(env.getProperty("DATABASE_URL"));
+        String normalized = normalizePostgresUrl(databaseUrl);
         DriverManagerDataSource ds = new DriverManagerDataSource();
-
-        if (!databaseUrl.isEmpty()) {
-            String normalized = normalizePostgresUrl(databaseUrl);
-            ds.setDriverClassName("org.postgresql.Driver");
-            ds.setUrl(toJdbcPostgresUrl(normalized));
-            log.info("Using Postgres database (DATABASE_URL)");
-        } else {
-            String path = props.getDbPath();
-            ds.setDriverClassName("org.sqlite.JDBC");
-            ds.setUrl("jdbc:sqlite:" + path);
-            log.info("Using SQLite database path={}", path);
-        }
+        ds.setDriverClassName("org.postgresql.Driver");
+        ds.setUrl(toJdbcPostgresUrl(normalized));
+        log.info("Using Postgres database (DATABASE_URL)");
 
         try (Connection conn = ds.getConnection(); Statement st = conn.createStatement()) {
-            if (databaseUrl.isEmpty()) {
-                st.execute("PRAGMA foreign_keys = ON");
-            }
-            SchemaBootstrap.createTables(st, !databaseUrl.isEmpty());
+            SchemaBootstrap.createTables(st);
+        } catch (SQLException ex) {
+            throw new IllegalStateException(
+                    "DATABASE_URL is set, but the Postgres connection failed. The API will not start.", ex);
         }
         return ds;
+    }
+
+    static String requireDatabaseUrl(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalStateException(
+                    "DATABASE_URL is required. Set it to the Supabase Postgres URI. The API will not start without it.");
+        }
+        return raw.trim();
     }
 
     @Bean
@@ -61,8 +61,9 @@ public class DatabaseConfig {
     }
 
     @Bean
-    public boolean usingPostgres(Environment env) {
-        return !env.getProperty("DATABASE_URL", "").trim().isEmpty();
+    public boolean usingPostgres() {
+        // Startup already refused to continue without a working DATABASE_URL.
+        return true;
     }
 
     static String normalizePostgresUrl(String raw) {

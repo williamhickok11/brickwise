@@ -6,6 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DatabaseConfigTest {
     @Test
+    void requireDatabaseUrl_rejectsMissing() {
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> DatabaseConfig.requireDatabaseUrl(null));
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> DatabaseConfig.requireDatabaseUrl("  "));
+    }
+
+    @Test
     void normalizePostgresUrl_addsSslForSupabase() {
         String raw = "postgresql://postgres:secret@db.abcdefgh.supabase.co:5432/postgres";
         String normalized = DatabaseConfig.normalizePostgresUrl(raw);

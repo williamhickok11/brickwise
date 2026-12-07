@@ -23,14 +23,16 @@
           <Button label="Go to properties" icon="pi pi-building" as="router-link" to="/properties" />
         </div>
         <div v-else class="property-picker">
-          <Button
-            v-for="property in properties"
-            :key="property.id"
-            :label="property.name"
-            :outlined="selectedPropertyId !== property.id"
-            size="large"
-            class="property-chip"
-            @click="selectProperty(property.id)"
+          <label class="field-label" for="residence-property">Property</label>
+          <Select
+            id="residence-property"
+            v-model="selectedPropertyId"
+            :options="properties"
+            optionLabel="name"
+            optionValue="id"
+            placeholder="Select a property"
+            fluid
+            aria-label="Property"
           />
         </div>
       </template>
@@ -105,6 +107,10 @@
               <Checkbox v-model="form.is_active" inputId="r-active" binary />
               <label for="r-active">Active resident</label>
             </div>
+            <div class="checkbox-row">
+              <Checkbox v-model="form.is_minor" inputId="r-minor" binary />
+              <label for="r-minor">Minor</label>
+            </div>
             <Button
               type="submit"
               :label="editingId ? 'Save changes' : 'Add resident'"
@@ -130,53 +136,69 @@
           </p>
           <div v-else class="resident-list">
             <div v-for="r in residenceStore.currentResidents" :key="r.id" class="resident-row">
-              <div>
-                <div class="resident-name">{{ r.name }}</div>
-                <div class="resident-meta">
-                  <span>Move-in: {{ r.start_date }}</span>
-                  <span v-if="r.monthly_rent > 0"> · Rent: {{ formatCurrency(r.monthly_rent) }}/mo</span>
-                  <span v-if="r.phone"> · {{ r.phone }}</span>
-                  <span v-else-if="r.email"> · {{ r.email }}</span>
+              <div class="resident-top">
+                <div>
+                  <div class="resident-name">
+                    {{ r.name }}
+                    <span v-if="r.is_minor" class="minor-flag">Minor</span>
+                  </div>
+                  <div class="resident-meta">
+                    <span>Move-in: {{ r.start_date }}</span>
+                    <span v-if="r.monthly_rent > 0"> · Rent: {{ formatCurrency(r.monthly_rent) }}/mo</span>
+                    <span v-if="r.phone"> · {{ r.phone }}</span>
+                    <span v-else-if="r.email"> · {{ r.email }}</span>
+                  </div>
+                </div>
+                <div class="resident-actions">
+                  <Button
+                    icon="pi pi-pencil"
+                    outlined
+                    size="large"
+                    aria-label="Edit resident"
+                    @click="openEdit(r)"
+                  />
+                  <Button
+                    label="Move out"
+                    outlined
+                    size="large"
+                    @click="startMoveOut(r)"
+                  />
                 </div>
               </div>
-              <div class="resident-actions">
-                <input
-                  :ref="(el) => setFileInputRef(r.id, el)"
-                  type="file"
-                  accept="application/pdf,.pdf"
-                  class="file-input"
-                  @change="(e) => onLeaseFileSelected(r.id, e)"
-                />
-                <Button
-                  v-if="documentsByResidence[r.id]"
-                  icon="pi pi-download"
-                  outlined
-                  size="large"
-                  aria-label="Download lease PDF"
-                  :loading="docBusyId === r.id"
-                  @click="downloadLease(r.id)"
-                />
-                <Button
-                  :label="documentsByResidence[r.id] ? 'Replace PDF' : 'Upload lease PDF'"
-                  icon="pi pi-file-pdf"
-                  outlined
-                  size="large"
-                  :loading="docBusyId === r.id"
-                  @click="triggerLeaseUpload(r.id)"
-                />
-                <Button
-                  icon="pi pi-pencil"
-                  outlined
-                  size="large"
-                  aria-label="Edit resident"
-                  @click="openEdit(r)"
-                />
-                <Button
-                  label="Move out"
-                  outlined
-                  size="large"
-                  @click="startMoveOut(r)"
-                />
+              <div class="lease-panel">
+                <div class="lease-panel-label">Lease</div>
+                <div class="lease-panel-actions">
+                  <input
+                    :ref="(el) => setFileInputRef(r.id, el)"
+                    type="file"
+                    accept="application/pdf,.pdf"
+                    class="file-input"
+                    @change="(e) => onLeaseFileSelected(r.id, e)"
+                  />
+                  <Button
+                    v-if="documentsByResidence[r.id]"
+                    icon="pi pi-download"
+                    outlined
+                    size="large"
+                    aria-label="Download lease PDF"
+                    :loading="docBusyId === r.id"
+                    @click="downloadLease(r.id)"
+                  />
+                  <Button
+                    :label="documentsByResidence[r.id] ? 'Replace PDF' : 'Upload lease PDF'"
+                    icon="pi pi-file-pdf"
+                    outlined
+                    size="large"
+                    :loading="docBusyId === r.id"
+                    @click="triggerLeaseUpload(r.id)"
+                  />
+                  <Button
+                    label="Build lease"
+                    icon="pi pi-file-edit"
+                    size="large"
+                    @click="openLeaseBuilder(r.id)"
+                  />
+                </div>
               </div>
             </div>
           </div>
@@ -232,45 +254,61 @@
                 :key="r.id"
                 class="resident-row former"
               >
-                <div>
-                  <div class="resident-name">{{ r.name }}</div>
-                  <div class="resident-meta">
-                    <span>Move-in: {{ r.start_date }} · End: {{ r.end_date ?? '—' }}</span>
-                    <span v-if="r.phone"> · {{ r.phone }}</span>
+                <div class="resident-top">
+                  <div>
+                    <div class="resident-name">
+                      {{ r.name }}
+                      <span v-if="r.is_minor" class="minor-flag">Minor</span>
+                    </div>
+                    <div class="resident-meta">
+                      <span>Move-in: {{ r.start_date }} · End: {{ r.end_date ?? '—' }}</span>
+                      <span v-if="r.phone"> · {{ r.phone }}</span>
+                    </div>
+                  </div>
+                  <div class="resident-actions">
+                    <Button
+                      icon="pi pi-pencil"
+                      outlined
+                      size="large"
+                      aria-label="Edit resident"
+                      @click="openEdit(r)"
+                    />
                   </div>
                 </div>
-                <div class="resident-actions">
-                  <input
-                    :ref="(el) => setFileInputRef(r.id, el)"
-                    type="file"
-                    accept="application/pdf,.pdf"
-                    class="file-input"
-                    @change="(e) => onLeaseFileSelected(r.id, e)"
-                  />
-                  <Button
-                    v-if="documentsByResidence[r.id]"
-                    icon="pi pi-download"
-                    outlined
-                    size="large"
-                    aria-label="Download lease PDF"
-                    :loading="docBusyId === r.id"
-                    @click="downloadLease(r.id)"
-                  />
-                  <Button
-                    :label="documentsByResidence[r.id] ? 'Replace PDF' : 'Upload lease PDF'"
-                    icon="pi pi-file-pdf"
-                    outlined
-                    size="large"
-                    :loading="docBusyId === r.id"
-                    @click="triggerLeaseUpload(r.id)"
-                  />
-                  <Button
-                    icon="pi pi-pencil"
-                    outlined
-                    size="large"
-                    aria-label="Edit resident"
-                    @click="openEdit(r)"
-                  />
+                <div class="lease-panel">
+                  <div class="lease-panel-label">Lease</div>
+                  <div class="lease-panel-actions">
+                    <input
+                      :ref="(el) => setFileInputRef(r.id, el)"
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      class="file-input"
+                      @change="(e) => onLeaseFileSelected(r.id, e)"
+                    />
+                    <Button
+                      v-if="documentsByResidence[r.id]"
+                      icon="pi pi-download"
+                      outlined
+                      size="large"
+                      aria-label="Download lease PDF"
+                      :loading="docBusyId === r.id"
+                      @click="downloadLease(r.id)"
+                    />
+                    <Button
+                      :label="documentsByResidence[r.id] ? 'Replace PDF' : 'Upload lease PDF'"
+                      icon="pi pi-file-pdf"
+                      outlined
+                      size="large"
+                      :loading="docBusyId === r.id"
+                      @click="triggerLeaseUpload(r.id)"
+                    />
+                    <Button
+                      label="Build lease"
+                      icon="pi pi-file-edit"
+                      size="large"
+                      @click="openLeaseBuilder(r.id)"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -283,6 +321,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Card from 'primevue/card'
 import Checkbox from 'primevue/checkbox'
@@ -292,6 +331,7 @@ import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import Message from 'primevue/message'
 import ProgressSpinner from 'primevue/progressspinner'
+import Select from 'primevue/select'
 import { useToast } from 'primevue/usetoast'
 import { documentApi } from '@/api/client'
 import { usePropertyStore } from '@/stores/property'
@@ -303,6 +343,7 @@ import type {
   UpdateResidenceRequest,
 } from '@/types/residence'
 
+const router = useRouter()
 const propertyStore = usePropertyStore()
 const residenceStore = useResidenceStore()
 const toast = useToast()
@@ -326,6 +367,7 @@ const form = ref<CreateResidenceRequest>({
   start_date: todayISO(),
   end_date: undefined,
   is_active: true,
+  is_minor: false,
   monthly_rent: 0,
 })
 
@@ -419,6 +461,10 @@ async function loadDocumentsForLoadedResidents() {
   documentsByResidence.value = next
 }
 
+function openLeaseBuilder(residenceId: number) {
+  router.push({ name: 'lease-builder', params: { id: residenceId } })
+}
+
 function triggerLeaseUpload(residenceId: number) {
   fileInputs.value[residenceId]?.click()
 }
@@ -484,10 +530,6 @@ async function downloadLease(residenceId: number) {
   }
 }
 
-function selectProperty(propertyId: number) {
-  selectedPropertyId.value = propertyId
-}
-
 function resetForm() {
   editingId.value = null
   form.value = {
@@ -498,6 +540,7 @@ function resetForm() {
     start_date: todayISO(),
     end_date: undefined,
     is_active: true,
+    is_minor: false,
     monthly_rent: 0,
   }
 }
@@ -520,6 +563,7 @@ function openEdit(r: Residence) {
     start_date: r.start_date,
     end_date: r.end_date ?? undefined,
     is_active: r.is_active,
+    is_minor: r.is_minor ?? false,
     monthly_rent: r.monthly_rent ?? 0,
   }
 }
@@ -540,6 +584,7 @@ async function handleSubmit() {
     start_date: form.value.start_date,
     end_date: form.value.end_date || undefined,
     is_active: form.value.is_active,
+    is_minor: form.value.is_minor ?? false,
     monthly_rent: form.value.monthly_rent ?? 0,
   }
 
@@ -607,6 +652,7 @@ async function confirmMoveOut() {
     start_date: r.start_date,
     end_date: moveOutEndDate.value,
     is_active: false,
+    is_minor: r.is_minor ?? false,
     monthly_rent: r.monthly_rent ?? 0,
   }
 
@@ -625,13 +671,14 @@ async function confirmMoveOut() {
 
 .property-picker {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-width: 28rem;
 }
 
-.property-chip {
-  flex: 1 1 auto;
-  min-width: 8rem;
+.field-label {
+  font-weight: 600;
+  font-size: 0.9rem;
 }
 
 .detail-header {
@@ -675,21 +722,45 @@ async function confirmMoveOut() {
 
 .resident-row {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 1rem;
+  flex-direction: column;
+  gap: 0.75rem;
   padding: 0.75rem;
   border-radius: var(--p-border-radius-md);
   background: var(--p-surface-50);
   border: 1px solid var(--p-surface-200);
 }
 
-.resident-actions {
+.resident-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.resident-actions,
+.lease-panel-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   flex-shrink: 0;
   justify-content: flex-end;
+}
+
+.lease-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--p-border-radius-md);
+  background: var(--p-surface-0);
+  border: 1px solid var(--p-surface-200);
+}
+
+.lease-panel-label {
+  font-weight: 600;
+  font-size: 0.9rem;
 }
 
 .file-input {
@@ -703,6 +774,20 @@ async function confirmMoveOut() {
 .resident-name {
   font-weight: 700;
   margin-bottom: 0.2rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.minor-flag {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--p-primary-700, #0b524c);
+  background: var(--accent-soft, #e6f5f4);
+  border-radius: 999px;
+  padding: 0.1rem 0.45rem;
 }
 
 .resident-meta {

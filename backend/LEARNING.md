@@ -44,12 +44,12 @@ mvn spring-boot:run
 Health: `GET http://localhost:8080/health`  
 API base: `http://localhost:8080/api/v1`
 
-Leave `DATABASE_URL` unset for SQLite (`./brickwise.db`). Set it for Postgres/Supabase.
+`DATABASE_URL` is required. The API does not start without a Postgres URI.
 
 ## Where to start reading
 
 1. `BrickwiseApplication.java` — boot
-2. `config/DatabaseConfig.java` — SQLite vs Postgres
+2. `config/DatabaseConfig.java` — required Postgres `DATABASE_URL`
 3. `web/PropertyController.java` — a full CRUD controller
 4. `service/PropertyService.java` + `repository/PropertyRepository.java` — business vs data
 5. `error/GlobalExceptionHandler.java` — consistent `{code,message}` errors

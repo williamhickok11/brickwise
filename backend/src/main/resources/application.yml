@@ -25,7 +25,6 @@ spring:
             enable: true
 
 brickwise:
-  db-path: ${DB_PATH:./brickwise.db}
   documents-dir: ${DOCUMENTS_DIR:./data/documents}
   property-images-dir: ${PROPERTY_IMAGES_DIR:./data/property-images}
   mail-from: ${MAIL_FROM:noreply@brickwise.local}

@@ -20,6 +20,8 @@ public class Residence {
     private LocalDate endDate;
     @JsonProperty("is_active")
     private boolean isActive;
+    @JsonProperty("is_minor")
+    private boolean isMinor;
     private double monthlyRent;
     private Instant createdAt;
     private Instant updatedAt;
@@ -40,6 +42,8 @@ public class Residence {
     public void setEndDate(LocalDate endDate) { this.endDate = endDate; }
     public boolean isActive() { return isActive; }
     public void setActive(boolean active) { isActive = active; }
+    public boolean isMinor() { return isMinor; }
+    public void setMinor(boolean minor) { isMinor = minor; }
     public double getMonthlyRent() { return monthlyRent; }
     public void setMonthlyRent(double monthlyRent) { this.monthlyRent = monthlyRent; }
     public Instant getCreatedAt() { return createdAt; }

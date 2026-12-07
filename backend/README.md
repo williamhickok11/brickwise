@@ -19,8 +19,7 @@ Or: `mvn -q -DskipTests package && java -jar target/brickwise-backend-0.1.0-SNAP
 | Variable | Default | Notes |
 |---|---|---|
 | `PORT` | `8080` | HTTP port |
-| `DB_PATH` | `./brickwise.db` | SQLite path when `DATABASE_URL` unset |
-| `DATABASE_URL` | _(empty)_ | Postgres / Supabase URI → use Postgres instead of SQLite |
+| `DATABASE_URL` | _(required)_ | Supabase / Postgres URI. The API will not start if this is missing or the connection fails. |
 | `DOCUMENTS_DIR` | `./data/documents` | Lease PDFs |
 | `PROPERTY_IMAGES_DIR` | `./data/property-images` | Property photos |
 | `QBO_*` | — | QuickBooks Online OAuth (optional) |
@@ -42,12 +41,11 @@ mvn spring-boot:run
 Prefer the **direct** connection host (`db.<project-ref>.supabase.co`, port `5432`).  
 If `sslmode` is omitted for a `*.supabase.co` / `*.supabase.com` host, the backend adds `sslmode=require` automatically.
 
-On startup you should see `Using Postgres database (DATABASE_URL)`.  
-`GET /health` returns `"database":"postgres"` when connected via `DATABASE_URL`, or `"database":"sqlite"` when falling back to the local file.
+On startup you should see `Using Postgres database (DATABASE_URL)`.
+`GET /health` returns `"database":"postgres"` after that connection succeeds.
+If `DATABASE_URL` is missing, or Postgres cannot be reached, startup stops with an error.
 
-To use local SQLite again, unset `DATABASE_URL` and restart.
-
-Copy `backend/.env.example` for a local template. Cloud / production hosts must inject `DATABASE_URL` as a secret — without it the Java API will not see Supabase data.
+Copy `backend/.env.example` for a local template. Cloud Agent boots run `.cursor/start.sh`, which reads `DATABASE_URL` from the Cursor Runtime Secret of that name (or from a gitignored `backend/.env` only when the secret is absent). The script does not print the URI. A manual `mvn spring-boot:run` also requires `DATABASE_URL`.
 
 ## API
 
