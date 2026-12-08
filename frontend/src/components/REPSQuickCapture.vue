@@ -32,18 +32,20 @@
       </template>
     </Card>
 
-    <Card class="mb-3">
+    <Card class="mb-3 review-card">
       <template #title>2) Review & edit</template>
       <template #content>
-        <FloatLabel class="mb-3">
+        <FloatLabel class="property-field mb-3">
           <Select
             id="capture-property"
             v-model="selectedPropertyId"
             :options="propertyOptions"
             optionLabel="label"
             optionValue="value"
+            placeholder="Select property"
             fluid
             class="w-full"
+            :pt="propertySelectPt"
             @update:modelValue="onPropertySelected"
           />
           <label for="capture-property">Property</label>
@@ -70,10 +72,15 @@
               <label for="parsed-date">Date</label>
             </FloatLabel>
             <Tag v-if="freeFormText.trim()" :value="parsedData.confidence" :severity="confidenceSeverity" />
-            <FloatLabel>
-              <InputNumber id="parsed-hours" v-model="parsedData.hours" :min="0" :max="24" :step="0.25" fluid />
-              <label for="parsed-hours">Hours</label>
-            </FloatLabel>
+            <div class="hours-field span-full">
+              <label class="field-label" for="parsed-hours-wheel">Hours</label>
+              <HoursWheelPicker
+                id="parsed-hours-wheel"
+                ref="hoursWheelRef"
+                :model-value="parsedData.hours"
+                @update:model-value="setDraftHours"
+              />
+            </div>
             <FloatLabel>
               <Select
                 id="parsed-category"
@@ -104,62 +111,20 @@
               <label for="parsed-drive">Full drive</label>
             </div>
           </div>
+
+          <div class="form-actions mt-3">
+            <Button
+              label="Save"
+              icon="pi pi-check"
+              size="large"
+              class="action-btn"
+              :disabled="!canSave"
+              :loading="store.loading"
+              @click="handleSave"
+            />
+          </div>
         </div>
         <p v-else class="empty-mini">Add free-form text above or select a property to edit fields.</p>
-      </template>
-    </Card>
-
-    <Card class="mb-3">
-      <template #title>3) Copy & save</template>
-      <template #content>
-        <div v-if="parsedData" class="copy-panel">
-          <div class="copy-item">
-            <label class="field-label">Summary</label>
-            <Textarea :modelValue="summaryOutput" rows="2" readonly fluid class="w-full" />
-            <Button
-              label="Copy summary"
-              icon="pi pi-copy"
-              outlined
-              size="large"
-              :disabled="!canCopy"
-              @click="copySummary"
-            />
-          </div>
-          <div class="copy-item">
-            <label class="field-label">CSV row</label>
-            <Textarea :modelValue="csvOutput" rows="2" readonly fluid class="w-full" />
-            <Button
-              label="Copy CSV row"
-              icon="pi pi-copy"
-              outlined
-              size="large"
-              :disabled="!canCopy"
-              @click="copyCsv"
-            />
-          </div>
-        </div>
-        <p v-else class="empty-mini">Parse an entry before copying or saving.</p>
-
-        <div class="form-actions mt-3">
-          <Button
-            label="Save entry"
-            icon="pi pi-check"
-            size="large"
-            class="action-btn"
-            :disabled="!canSave"
-            :loading="store.loading"
-            @click="handleSave"
-          />
-          <Button
-            label="Clear"
-            icon="pi pi-times"
-            outlined
-            size="large"
-            class="action-btn"
-            :disabled="store.loading"
-            @click="handleClear"
-          />
-        </div>
       </template>
     </Card>
 
@@ -195,7 +160,6 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useToast } from 'primevue/usetoast'
 import Button from 'primevue/button'
 import Card from 'primevue/card'
 import Checkbox from 'primevue/checkbox'
@@ -207,6 +171,7 @@ import Message from 'primevue/message'
 import Select from 'primevue/select'
 import Tag from 'primevue/tag'
 import Textarea from 'primevue/textarea'
+import HoursWheelPicker from '@/components/HoursWheelPicker.vue'
 import { useREPSStore } from '@/stores/reps'
 import { usePropertyStore } from '@/stores/property'
 import { parseREPSText, type ParsedREPSEntry } from '@/utils/repsParser'
@@ -219,42 +184,75 @@ const emit = defineEmits<{
 
 const store = useREPSStore()
 const propertyStore = usePropertyStore()
-const toast = useToast()
 
 const freeFormText = ref('')
-const selectedPropertyId = ref<number | null>(null)
+/**
+ * undefined = not chosen yet (placeholder "Select property").
+ * null = General (API property_id).
+ * number = a real property id.
+ */
+const selectedPropertyId = ref<number | null | undefined>(undefined)
 const parsedData = ref<ParsedREPSEntry | null>(null)
 const isRecording = ref(false)
 const recognition = ref<SpeechRecognition | null>(null)
 const showAfterSave = ref(false)
+const hoursWheelRef = ref<{ flush: () => number } | null>(null)
 
 const properties = computed(() => propertyStore.properties)
+
+/**
+ * PrimeVue treats null as empty, so selecting General would drop the float label.
+ * Keep FloatLabel animation by marking the Select filled whenever a choice was made.
+ */
+const propertySelectPt = computed(() =>
+  selectedPropertyId.value !== undefined
+    ? { root: { class: 'p-inputwrapper-filled' } }
+    : undefined,
+)
+
+/** Value for the API / draft — undefined (no pick yet) becomes null. */
+function resolvePropertyId(): number | null {
+  return selectedPropertyId.value === undefined ? null : selectedPropertyId.value
+}
+
+/** Keep top-level hours and nested payload.hours in lockstep for save. */
+function setDraftHours(hours: number) {
+  if (!parsedData.value) return
+  parsedData.value.hours = hours
+  if (parsedData.value.payload) {
+    parsedData.value.payload.hours = hours
+  }
+}
 
 /** Blank draft so Review & edit opens without free-form text. */
 function createBlankParsedEntry(): ParsedREPSEntry {
   const today = new Date().toISOString().split('T')[0]
+  const propertyId = resolvePropertyId()
   const payload: CreateTimeEntryRequest = {
-    property_id: selectedPropertyId.value,
+    property_id: propertyId,
     date: today,
     category: 'Property Management',
     description: '',
-    hours: 0,
+    hours: 1,
     notes: '',
     mileage: 0,
     full_drive: false,
   }
   return {
-    hours: 0,
+    hours: 1,
     category: 'Property Management',
     description: '',
     date: today,
     mileage: 0,
     full_drive: false,
     confidence: 'low',
-    property_id: selectedPropertyId.value,
+    property_id: propertyId,
     resident_name: null,
     payload,
-    defaults_applied: ['category→Property Management (voice/default)'],
+    defaults_applied: [
+      'category→Property Management (voice/default)',
+      'hours→1 (wheel default)',
+    ],
   }
 }
 
@@ -266,8 +264,9 @@ function ensureParsedDraft() {
 
 /** When Full drive is on, fill mileage from the property's default round-trip. */
 function applyFullDriveMileage() {
-  if (!parsedData.value?.full_drive || selectedPropertyId.value == null) return
-  const property = properties.value.find((p) => p.id === selectedPropertyId.value)
+  const propertyId = resolvePropertyId()
+  if (!parsedData.value?.full_drive || propertyId == null) return
+  const property = properties.value.find((p) => p.id === propertyId)
   if (property && property.default_mileage > 0) {
     parsedData.value.mileage = property.default_mileage
   }
@@ -318,33 +317,6 @@ const canSave = computed(() => {
     parsedData.value.description.trim().length > 0 &&
     parsedData.value.category.trim().length > 0
   )
-})
-
-const canCopy = computed(() => canSave.value)
-
-const selectedPropertyName = computed(() => {
-  if (selectedPropertyId.value === null) return 'General'
-  const property = properties.value.find((p) => p.id === selectedPropertyId.value)
-  return property?.name || 'Unknown'
-})
-
-const summaryOutput = computed(() => {
-  if (!parsedData.value) return ''
-  return `${parsedData.value.date} | ${selectedPropertyName.value} | ${parsedData.value.hours.toFixed(2)}h | ${parsedData.value.category} | ${parsedData.value.description.trim()}`
-})
-
-const csvOutput = computed(() => {
-  if (!parsedData.value) return ''
-  const row = [
-    parsedData.value.date,
-    selectedPropertyName.value,
-    parsedData.value.category,
-    parsedData.value.hours.toFixed(2),
-    parsedData.value.description.trim(),
-    parsedData.value.mileage.toString(),
-    parsedData.value.full_drive ? 'true' : 'false',
-  ]
-  return row.map(csvEscape).join(',')
 })
 
 onMounted(() => {
@@ -409,16 +381,23 @@ function toggleVoiceInput() {
 async function handleSave() {
   if (!parsedData.value || !canSave.value) return
 
+  // Flush wheel → draft so the band value is what we submit (not a stale model).
+  const hoursFromWheel = hoursWheelRef.value?.flush?.()
+  if (typeof hoursFromWheel === 'number') {
+    setDraftHours(hoursFromWheel)
+  }
+
+  const draft = parsedData.value
   const entry: CreateTimeEntryRequest = {
-    ...(parsedData.value.payload ?? {}),
-    property_id: selectedPropertyId.value,
-    date: parsedData.value.date,
-    category: parsedData.value.category,
-    description: parsedData.value.description,
-    hours: parsedData.value.hours,
-    notes: parsedData.value.payload?.notes ?? '',
-    mileage: parsedData.value.mileage,
-    full_drive: parsedData.value.full_drive,
+    ...(draft.payload ?? {}),
+    property_id: resolvePropertyId(),
+    date: draft.date,
+    category: draft.category,
+    description: draft.description,
+    hours: draft.hours,
+    notes: draft.payload?.notes ?? '',
+    mileage: draft.mileage,
+    full_drive: draft.full_drive,
   }
 
   try {
@@ -443,26 +422,6 @@ function reviewTimeLog() {
   showAfterSave.value = false
   emit('reviewTimeLog')
 }
-
-async function copySummary() {
-  await copyText(summaryOutput.value)
-  toast.add({ severity: 'info', summary: 'Summary copied', life: 2000 })
-}
-
-async function copyCsv() {
-  await copyText(csvOutput.value)
-  toast.add({ severity: 'info', summary: 'CSV row copied', life: 2000 })
-}
-
-async function copyText(text: string) {
-  if (!text || !canCopy.value) return
-  await navigator.clipboard.writeText(text)
-}
-
-function csvEscape(value: string): string {
-  const escaped = value.replace(/"/g, '""')
-  return `"${escaped}"`
-}
 </script>
 
 <style scoped>
@@ -471,6 +430,30 @@ function csvEscape(value: string): string {
   margin-bottom: 0.5rem;
   font-weight: 600;
   font-size: 0.9rem;
+}
+
+/* Tight gap between "2) Review & edit" title and the Property field */
+.review-card :deep(.p-card-title) {
+  margin-bottom: 0.35rem;
+}
+
+.review-card :deep(.p-card-body) {
+  padding-top: 0;
+}
+
+.property-field {
+  position: relative;
+  z-index: 1;
+  display: block;
+}
+
+/* Keep floated label clear of the Select value (incl. General / null). */
+.property-field :deep(.p-select.p-inputwrapper-filled + label),
+.property-field :deep(.p-select:focus-within + label),
+.property-field:has(.p-select-label:not(.p-placeholder)) :deep(label) {
+  top: 0;
+  transform: translateY(-50%);
+  font-size: var(--p-floatlabel-font-size, 0.75rem);
 }
 
 .text-input-wrapper {
@@ -512,14 +495,9 @@ function csvEscape(value: string): string {
   gap: 0.5rem;
 }
 
-.copy-panel {
+.hours-field {
   display: grid;
-  gap: 1rem;
-}
-
-.copy-item {
-  display: grid;
-  gap: 0.5rem;
+  gap: 0.35rem;
 }
 
 .empty-mini {

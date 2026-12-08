@@ -47,7 +47,7 @@
                   :options="propertyTypes"
                   optionLabel="label"
                   optionValue="value"
-                  placeholder="Select type"
+                  placeholder=""
                   class="w-full"
                   fluid
                 />
