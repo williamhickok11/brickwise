@@ -1,0 +1,132 @@
+1. Build the frontend
+On your machine, from the repo:
+
+
+cd frontend
+npm ci
+npm run build
+npm run build runs vue-tsc && vite build. The production files land in frontend/dist. That folder is static HTML, JavaScript, and CSS. Do not run npm run dev on the server. That command is the local Vite dev server.
+
+2. Build the API jar
+mvn package is the dotnet publish step. It produces one runnable jar.
+
+
+cd backend
+mvn -B -DskipTests package
+The jar is backend/target/brickwise-backend-0.1.0-SNAPSHOT.jar. It needs Java 21. The API will not start without DATABASE_URL pointing at your Supabase Postgres URI. Keep using Supabase. Do not also run Postgres on the server.
+
+Uploaded lease documents, property images, and the REPS jsonl backup are files on disk (DOCUMENTS_DIR, PROPERTY_IMAGES_DIR, REPS_LOG_PATH). Those need a real directory on the server. A platform that wipes the disk on every deploy will lose them.
+
+3. Where to host it
+Recommended: one 1 GB VPS. A Hetzner CX22 or CAX11 is about €4 a month. A DigitalOcean basic droplet is about $6. One gigabyte is enough for this Spring Boot app plus Caddy. A 512 MB box will thrash.
+
+You install a JRE and Caddy, copy the jar and frontend/dist up, and leave them running. The box stays on, so a phone demo does not wait for a cold start. This is the cheap option that is still pleasant to show someone.
+
+Railway or Render are fine if you would rather not administer a Linux box. Expect about $5–7 a month for a small always-on service, and treat the disk as temporary unless you add a volume. Their free tiers sleep. The first visit from a phone then waits while Java starts. They do give you a free *.up.railway.app or *.onrender.com hostname and HTTPS, which skips the domain step.
+
+Do not split the site across two hosts yet. The axios client is hardcoded to baseURL: '/api/v1'. Same origin is the path that works without a code change.
+
+4. Run it on the VPS
+Create the server with an SSH key. Point the firewall at 22, 80, and 443 only. Do not open 8080.
+
+Install a Java 21 runtime and Caddy (Debian/Ubuntu):
+
+
+sudo apt update
+sudo apt install -y openjdk-21-jre-headless
+sudo apt install -y debian-keyring debian-archive-keyring apt-transport-https curl
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | sudo gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' | sudo tee /etc/apt/sources.list.d/caddy-stable.list
+sudo apt update && sudo apt install -y caddy
+Copy the build artifacts from your machine:
+
+
+scp backend/target/brickwise-backend-0.1.0-SNAPSHOT.jar root@YOUR_SERVER:/opt/brickwise/brickwise.jar
+scp -r frontend/dist root@YOUR_SERVER:/opt/brickwise/dist
+On the server:
+
+
+sudo mkdir -p /opt/brickwise /var/lib/brickwise/documents /var/lib/brickwise/property-images
+sudo useradd --system --home /opt/brickwise --shell /usr/sbin/nologin brickwise
+sudo chown -R brickwise:brickwise /opt/brickwise /var/lib/brickwise
+Put the Supabase URI in /etc/brickwise.env, mode 600, owned by root. Never commit that file. PORT is already read by application.yml. SERVER_ADDRESS is Spring Boot's binding for server.address, so the jar listens only on localhost even if the firewall is wrong.
+
+
+DATABASE_URL=postgresql://postgres.YOUR_REF:YOUR_PASSWORD@aws-1-REGION.pooler.supabase.com:5432/postgres
+PORT=8080
+SERVER_ADDRESS=127.0.0.1
+DOCUMENTS_DIR=/var/lib/brickwise/documents
+PROPERTY_IMAGES_DIR=/var/lib/brickwise/property-images
+REPS_LOG_PATH=/var/lib/brickwise/reps-log.jsonl
+/etc/systemd/system/brickwise.service:
+
+
+[Unit]
+Description=Brickwise API
+After=network.target
+[Service]
+User=brickwise
+WorkingDirectory=/opt/brickwise
+EnvironmentFile=/etc/brickwise.env
+ExecStart=/usr/bin/java -jar /opt/brickwise/brickwise.jar
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now brickwise
+curl -s http://127.0.0.1:8080/health
+/health should return "status":"ok" and "database":"postgres".
+
+Caddy serves frontend/dist and forwards /api to the jar. /etc/caddy/Caddyfile:
+
+
+your.domain.example {
+	root * /opt/brickwise/dist
+	encode gzip
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+}
+try_files plus index.html is what makes Vue Router paths like /reps survive a refresh. Then sudo systemctl reload caddy.
+
+5. Name and HTTPS
+A real domain is about $10 a year. At the registrar, create an A record for the hostname pointing at the server's IPv4 address. Open ports 80 and 443, then reload Caddy. Caddy requests a Let's Encrypt certificate by itself the first time someone visits the site. Use that hostname in the browser. Do not tell people to use the raw IP.
+
+A free name works for showing a few people. DuckDNS or a No-IP hostname can point at the same IP, and Caddy will still get a certificate for it. Railway and Render include a free HTTPS subdomain if you chose that route instead of a VPS.
+
+If you connect QuickBooks later, change QBO_REDIRECT_URI and QBO_FRONTEND_REDIRECT to that public hostname. They are localhost URLs today.
+
+6. Keep it private
+There is no login in this app. WebConfig allows any origin, and every /api/v1 route is open to whoever can reach the port. That is fine on your laptop. It is not fine on the public internet.
+
+Do these, in this order:
+
+Leave port 8080 closed. The jar binds to 127.0.0.1 only.
+Put a shared password on the site. For a few people on their phones, Caddy basic auth is enough. On the server run caddy hash-password and paste the hash into the site block:
+
+your.domain.example {
+	basic_auth {
+		will $2a$14$...hash-from-caddy-hash-password...
+	}
+	# root, encode, handle blocks from above
+}
+The phone will show a username and password prompt before the app or the API loads. Share that one password out of band. There is still no public signup.
+
+chmod 600 /etc/brickwise.env. The database password never goes in the frontend or in git.
+Prefer the Supabase pooler URL from .env.example. In the Supabase dashboard, restrict the database password to this app and rotate it if it has ever been pasted into a chat or a commit.
+SSH keys only. Disable password login for SSH if the image allows it.
+Updates are the same two copy steps plus sudo systemctl restart brickwise. Back up /var/lib/brickwise before you replace the server, because that directory holds documents and images that are not in Supabase.
+IP allowlisting is the stricter alternative to a shared password, but phones change networks, so a password is the one you will actually use.
+
+Stopped. Nothing new is running.
+
+The workflow is at .github/workflows/deploy.yml and is not committed. It builds frontend/ with Node 20 and packages backend/, the API the Vue app calls. That project’s pom.xml sets Java 21, so the workflow uses 21. backend-java/ is a separate Java 17 learning module and is not deployed. The deploy job copies frontend/dist and the Spring Boot jar with appleboy/scp-action, then restarts the service with appleboy/ssh-action.
+
+I'll check the repository's Actions secrets for those three names and leave them unchanged.
+
+I couldn’t tell whether SSH_HOST, SSH_USER, or SSH_KEY exist. GitHub returned 403 for the token available here because it lacks permission to read Actions secrets, and the repository settings page isn’t public. I didn’t create or change any secrets.
