@@ -88,7 +88,7 @@
             label="Add lease"
             icon="pi pi-file-edit"
             size="large"
-            :disabled="rosterMode !== 'current'"
+            :disabled="rosterMode !== 'current' || leaseEntryMode !== null"
             @click="startLeaseForProperty"
           />
         </div>
@@ -103,13 +103,166 @@
             severity="warning"
             @click="confirmLeaseDespiteGuard"
           />
-          <Button label="Cancel" size="small" text @click="leaseGuardMessage = null" />
+          <Button label="Cancel" size="small" text @click="cancelLeaseGuard" />
         </div>
       </Message>
 
       <Message v-if="residenceStore.error" severity="error" class="mb-3" :closable="false">
         {{ residenceStore.error }}
       </Message>
+
+      <!-- Create-lease path chooser: wizard vs upload -->
+      <Card v-if="leaseEntryMode === 'choose'" class="mb-3 lease-chooser">
+        <template #title>How do you want to add a lease?</template>
+        <template #content>
+          <p class="chooser-help">
+            Pick a path for
+            <strong>{{ selectedPropertyName }}</strong
+            >{{
+              uploadForm.seedResidenceId
+                ? ` · starting from ${seedResidenceName || 'this resident'}`
+                : ''
+            }}.
+          </p>
+          <div class="chooser-grid">
+            <button type="button" class="chooser-option" @click="chooseWizardPath">
+              <i class="pi pi-list-check" aria-hidden="true" />
+              <span class="chooser-title">Create with wizard</span>
+              <span class="chooser-desc">
+                Step-through Tennessee lease builder, then print / save a PDF.
+              </span>
+            </button>
+            <button type="button" class="chooser-option" @click="chooseUploadPath">
+              <i class="pi pi-upload" aria-hidden="true" />
+              <span class="chooser-title">Upload your own lease</span>
+              <span class="chooser-desc">
+                Enter lease dates, pick or create the resident, and attach a PDF you already have.
+              </span>
+            </button>
+          </div>
+          <div class="dialog-actions mt-3">
+            <Button label="Cancel" outlined size="large" @click="cancelLeaseEntry" />
+          </div>
+        </template>
+      </Card>
+
+      <!-- Upload-your-own-lease form -->
+      <Card v-else-if="leaseEntryMode === 'upload'" class="mb-3">
+        <template #title>Upload your own lease</template>
+        <template #content>
+          <p class="chooser-help">
+            Same resident model as the wizard — the PDF is stored on that resident (existing document
+            API). Lease dates are saved on the resident record.
+          </p>
+          <form class="form-grid" @submit.prevent="submitUploadedLease">
+            <div class="field-block full">
+              <label class="field-label" for="upload-resident">Resident</label>
+              <Select
+                id="upload-resident"
+                v-model="uploadForm.seedResidenceId"
+                :options="residentSelectOptions"
+                optionLabel="label"
+                optionValue="value"
+                placeholder="Select an existing resident or create new"
+                fluid
+                :disabled="uploadForm.lockResident"
+              />
+            </div>
+
+            <template v-if="uploadForm.seedResidenceId === NEW_RESIDENT_VALUE">
+              <FloatLabel>
+                <InputText id="upload-new-name" v-model="uploadForm.newResidentName" required fluid />
+                <label for="upload-new-name">New resident name</label>
+              </FloatLabel>
+              <FloatLabel>
+                <InputNumber
+                  id="upload-rent"
+                  v-model="uploadForm.monthlyRent"
+                  mode="currency"
+                  currency="USD"
+                  locale="en-US"
+                  :min="0"
+                  fluid
+                />
+                <label for="upload-rent">Monthly rent (optional)</label>
+              </FloatLabel>
+            </template>
+
+            <FloatLabel>
+              <DatePicker
+                id="upload-start"
+                v-model="uploadStartModel"
+                dateFormat="yy-mm-dd"
+                showIcon
+                fluid
+              />
+              <label for="upload-start">Lease start date</label>
+            </FloatLabel>
+            <FloatLabel>
+              <DatePicker
+                id="upload-end"
+                v-model="uploadEndModel"
+                dateFormat="yy-mm-dd"
+                showIcon
+                fluid
+              />
+              <label for="upload-end">Lease end date</label>
+            </FloatLabel>
+
+            <div class="field-block full">
+              <label class="field-label" for="upload-pdf">Lease PDF</label>
+              <input
+                id="upload-pdf"
+                ref="uploadFileInput"
+                type="file"
+                accept="application/pdf,.pdf"
+                class="pdf-file-input"
+                @change="onUploadFileChosen"
+              />
+              <div class="upload-file-row">
+                <Button
+                  type="button"
+                  :label="uploadForm.file ? 'Change PDF' : 'Choose PDF'"
+                  icon="pi pi-file-pdf"
+                  outlined
+                  size="large"
+                  @click="uploadFileInput?.click()"
+                />
+                <span class="upload-file-name">{{
+                  uploadForm.file ? uploadForm.file.name : 'No file selected'
+                }}</span>
+              </div>
+            </div>
+
+            <div class="dialog-actions full">
+              <Button
+                type="submit"
+                label="Save lease PDF"
+                icon="pi pi-check"
+                size="large"
+                :loading="uploadBusy"
+                :disabled="!canSubmitUpload"
+              />
+              <Button
+                type="button"
+                label="Back"
+                outlined
+                size="large"
+                :disabled="uploadBusy"
+                @click="leaseEntryMode = 'choose'"
+              />
+              <Button
+                type="button"
+                label="Cancel"
+                text
+                size="large"
+                :disabled="uploadBusy"
+                @click="cancelLeaseEntry"
+              />
+            </div>
+          </form>
+        </template>
+      </Card>
 
       <Card v-if="showResidentForm" class="mb-3">
         <template #title>{{ editingId ? 'Edit resident' : 'New resident' }}</template>
@@ -250,10 +403,10 @@
                     @click="triggerLeaseUpload(r.id)"
                   />
                   <Button
-                    label="Build lease"
+                    label="Add lease…"
                     icon="pi pi-file-edit"
                     size="large"
-                    @click="openLeaseBuilder(r.id)"
+                    @click="startLeaseForResident(r.id)"
                   />
                 </div>
               </div>
@@ -335,6 +488,61 @@ const leaseGuardMessage = ref<string | null>(null)
 const pendingLeaseTarget = ref<{ kind: 'property' } | { kind: 'residence'; id: number } | null>(
   null,
 )
+
+/** null = idle; choose = wizard vs upload; upload = upload-your-own form */
+const leaseEntryMode = ref<null | 'choose' | 'upload'>(null)
+const NEW_RESIDENT_VALUE = 0
+const uploadBusy = ref(false)
+const uploadFileInput = ref<HTMLInputElement | null>(null)
+const uploadForm = ref({
+  seedResidenceId: null as number | null,
+  lockResident: false,
+  newResidentName: '',
+  monthlyRent: 0,
+  startDate: todayISO(),
+  endDate: '',
+  file: null as File | null,
+})
+
+const residentSelectOptions = computed(() => {
+  const opts = residenceStore.currentResidents.map((r) => ({
+    label: documentsByResidence.value[r.id] ? `${r.name} (has lease PDF)` : r.name,
+    value: r.id,
+  }))
+  opts.push({ label: 'Create new resident…', value: NEW_RESIDENT_VALUE })
+  return opts
+})
+
+const seedResidenceName = computed(() => {
+  const id = uploadForm.value.seedResidenceId
+  if (id === null || id === NEW_RESIDENT_VALUE) return ''
+  return residenceStore.currentResidents.find((r) => r.id === id)?.name ?? ''
+})
+
+const uploadStartModel = computed({
+  get: () => (uploadForm.value.startDate ? parseDate(uploadForm.value.startDate) : null),
+  set: (val: Date | null) => {
+    uploadForm.value.startDate = val ? toISO(val) : ''
+  },
+})
+
+const uploadEndModel = computed({
+  get: () => (uploadForm.value.endDate ? parseDate(uploadForm.value.endDate) : null),
+  set: (val: Date | null) => {
+    uploadForm.value.endDate = val ? toISO(val) : ''
+  },
+})
+
+const canSubmitUpload = computed(() => {
+  if (!uploadForm.value.startDate || !uploadForm.value.endDate || !uploadForm.value.file) {
+    return false
+  }
+  if (uploadForm.value.endDate < uploadForm.value.startDate) return false
+  if (uploadForm.value.seedResidenceId === NEW_RESIDENT_VALUE) {
+    return uploadForm.value.newResidentName.trim().length > 0
+  }
+  return uploadForm.value.seedResidenceId !== null && uploadForm.value.seedResidenceId > 0
+})
 
 const displayedResidents = computed(() =>
   rosterMode.value === 'current'
@@ -432,8 +640,8 @@ watch(
   async (id) => {
     if (id === null) return
     cancelForm()
+    cancelLeaseEntry()
     rosterMode.value = 'current'
-    leaseGuardMessage.value = null
     documentsByResidence.value = {}
     // Keep URL deep-linkable without fighting the user mid-select.
     if (String(route.query.propertyId ?? '') !== String(id)) {
@@ -471,16 +679,64 @@ function residentsWithLeasePdf(): Residence[] {
   return residenceStore.currentResidents.filter((r) => documentsByResidence.value[r.id])
 }
 
-function openLeaseBuilder(residenceId: number) {
+function resetUploadForm(seedResidenceId: number | null = null, lockResident = false) {
+  let start = todayISO()
+  let end = ''
+  let rent = 0
+  if (seedResidenceId && seedResidenceId > 0) {
+    const r = residenceStore.currentResidents.find((x) => x.id === seedResidenceId)
+    if (r) {
+      start = r.start_date || start
+      end = r.end_date || ''
+      rent = r.monthly_rent ?? 0
+    }
+  }
+  uploadForm.value = {
+    seedResidenceId:
+      seedResidenceId && seedResidenceId > 0
+        ? seedResidenceId
+        : residenceStore.currentResidents.length === 1
+          ? residenceStore.currentResidents[0].id
+          : NEW_RESIDENT_VALUE,
+    lockResident,
+    newResidentName: '',
+    monthlyRent: rent,
+    startDate: start,
+    endDate: end,
+    file: null,
+  }
+  if (uploadFileInput.value) uploadFileInput.value.value = ''
+}
+
+function openLeaseChooser(seedResidenceId: number | null = null, lockResident = false) {
+  cancelForm()
+  leaseGuardMessage.value = null
+  resetUploadForm(seedResidenceId, lockResident)
+  leaseEntryMode.value = 'choose'
+}
+
+function cancelLeaseEntry() {
+  leaseEntryMode.value = null
+  leaseGuardMessage.value = null
+  pendingLeaseTarget.value = null
+  resetUploadForm()
+}
+
+function cancelLeaseGuard() {
+  leaseGuardMessage.value = null
+  pendingLeaseTarget.value = null
+}
+
+function startLeaseForResident(residenceId: number) {
   const othersWithLease = residentsWithLeasePdf().filter((r) => r.id !== residenceId)
   if (othersWithLease.length > 0) {
     pendingLeaseTarget.value = { kind: 'residence', id: residenceId }
     leaseGuardMessage.value = `Another current resident already has a lease PDF (${othersWithLease
       .map((r) => r.name)
-      .join(', ')}). Building another lease may overlap an active tenancy.`
+      .join(', ')}). Adding another lease may overlap an active tenancy.`
     return
   }
-  navigateToBuilder({ residenceId })
+  openLeaseChooser(residenceId, true)
 }
 
 function startLeaseForProperty() {
@@ -493,10 +749,7 @@ function startLeaseForProperty() {
       .join(', ')}. Create another only if intentional.`
     return
   }
-  if (residenceStore.currentResidents.length > 0) {
-    // Soft warn when occupants exist but no PDF yet — still allow.
-  }
-  navigateToBuilder({ propertyId: selectedPropertyId.value })
+  openLeaseChooser(null, false)
 }
 
 function confirmLeaseDespiteGuard() {
@@ -504,10 +757,24 @@ function confirmLeaseDespiteGuard() {
   leaseGuardMessage.value = null
   pendingLeaseTarget.value = null
   if (!target) return
-  if (target.kind === 'residence') navigateToBuilder({ residenceId: target.id })
-  else if (selectedPropertyId.value !== null) {
+  if (target.kind === 'residence') openLeaseChooser(target.id, true)
+  else openLeaseChooser(null, false)
+}
+
+function chooseWizardPath() {
+  const seed = uploadForm.value.seedResidenceId
+  leaseEntryMode.value = null
+  if (seed && seed > 0) {
+    navigateToBuilder({ residenceId: seed })
+    return
+  }
+  if (selectedPropertyId.value !== null) {
     navigateToBuilder({ propertyId: selectedPropertyId.value })
   }
+}
+
+function chooseUploadPath() {
+  leaseEntryMode.value = 'upload'
 }
 
 function navigateToBuilder(opts: { residenceId?: number; propertyId?: number }) {
@@ -522,6 +789,94 @@ function navigateToBuilder(opts: { residenceId?: number; propertyId?: number }) 
     name: 'lease-builder-new',
     query: { propertyId: String(opts.propertyId) },
   })
+}
+
+function onUploadFileChosen(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0] ?? null
+  if (!file) {
+    uploadForm.value.file = null
+    return
+  }
+  if (file.type && file.type !== 'application/pdf') {
+    toast.add({
+      severity: 'error',
+      summary: 'PDF only',
+      detail: 'Lease documents must be PDF files.',
+      life: 4000,
+    })
+    input.value = ''
+    uploadForm.value.file = null
+    return
+  }
+  uploadForm.value.file = file
+}
+
+async function submitUploadedLease() {
+  if (selectedPropertyId.value === null || !canSubmitUpload.value || !uploadForm.value.file) {
+    return
+  }
+  uploadBusy.value = true
+  try {
+    let residenceId = uploadForm.value.seedResidenceId
+    const start = uploadForm.value.startDate
+    const end = uploadForm.value.endDate
+
+    if (residenceId === NEW_RESIDENT_VALUE) {
+      const created = await residenceStore.createResident({
+        property_id: selectedPropertyId.value,
+        name: uploadForm.value.newResidentName.trim(),
+        phone: '',
+        email: '',
+        start_date: start,
+        end_date: end,
+        is_active: true,
+        is_minor: false,
+        monthly_rent: uploadForm.value.monthlyRent ?? 0,
+      })
+      residenceId = created.id
+    } else if (residenceId && residenceId > 0) {
+      const existing = residenceStore.currentResidents.find((r) => r.id === residenceId)
+      if (!existing) throw new Error('Resident not found')
+      await residenceStore.updateResident(residenceId, {
+        property_id: existing.property_id,
+        name: existing.name,
+        phone: existing.phone ?? '',
+        email: existing.email ?? '',
+        start_date: start,
+        end_date: end,
+        is_active: true,
+        is_minor: existing.is_minor ?? false,
+        monthly_rent: existing.monthly_rent ?? 0,
+      })
+    } else {
+      throw new Error('Select or create a resident')
+    }
+
+    const meta = await documentApi.upload(residenceId, uploadForm.value.file)
+    documentsByResidence.value = {
+      ...documentsByResidence.value,
+      [residenceId]: meta,
+    }
+    await residenceStore.fetchCurrentResidents(selectedPropertyId.value)
+    await residenceStore.fetchFormerResidents(selectedPropertyId.value)
+    cancelLeaseEntry()
+    toast.add({
+      severity: 'success',
+      summary: 'Lease PDF saved',
+      detail: 'Dates updated on the resident and PDF attached.',
+      life: 4000,
+    })
+  } catch (err) {
+    toast.add({
+      severity: 'error',
+      summary: 'Upload failed',
+      detail: err instanceof Error ? err.message : undefined,
+      life: 5000,
+    })
+  } finally {
+    uploadBusy.value = false
+  }
 }
 
 function triggerLeaseUpload(residenceId: number) {
@@ -782,6 +1137,85 @@ async function confirmMoveOut() {
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-top: 0.75rem;
+}
+
+.chooser-help {
+  margin: 0 0 1rem;
+  color: var(--text-secondary);
+}
+
+.chooser-grid {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.chooser-option {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: start;
+  text-align: left;
+  padding: 1rem 1.1rem;
+  border-radius: var(--p-border-radius-md);
+  border: 1px solid var(--p-surface-200);
+  background: var(--p-surface-0);
+  cursor: pointer;
+  color: inherit;
+}
+
+.chooser-option:hover {
+  border-color: var(--p-primary-400, #3aa39c);
+  background: var(--p-surface-50);
+  transform: translateY(-1px);
+}
+
+.chooser-option .pi {
+  font-size: 1.25rem;
+  color: var(--p-primary-500, #0f766e);
+}
+
+.chooser-title {
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.chooser-desc {
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  line-height: 1.35;
+}
+
+.field-block.full,
+.dialog-actions.full {
+  grid-column: 1 / -1;
+}
+
+.field-label {
+  display: block;
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-bottom: 0.35rem;
+}
+
+.pdf-file-input {
+  display: none;
+}
+
+.upload-file-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.upload-file-name {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+@media (min-width: 768px) {
+  .chooser-grid {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 .form-grid {
