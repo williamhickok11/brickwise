@@ -29,7 +29,8 @@ public final class DomainValidator {
             "Accounting & Admin",
             "Deal Sourcing",
             "Construction Oversight",
-            "Software Management");
+            "Software Management",
+            "reps");
 
     private DomainValidator() {}
 

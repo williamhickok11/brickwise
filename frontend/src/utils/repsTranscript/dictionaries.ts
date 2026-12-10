@@ -134,6 +134,10 @@ export const ACTIVITY_ALIASES: ActivityAlias[] = [
     category: 'Software Management',
     aliases: ['software', 'brickwise', 'quickbooks', 'qbo', 'coding'],
   },
+  {
+    category: 'reps',
+    aliases: ['reps', 'real estate professional', 'real estate professional status'],
+  },
 ]
 
 /** Prefer longer alias matches first so "old harding pike" wins over "harding". */
