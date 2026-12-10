@@ -2,8 +2,10 @@
   <div class="page-view residences">
     <div class="page-header">
       <div>
-        <h1 class="page-title">Residences</h1>
-        <p class="page-subtitle">Track current and former residents per property</p>
+        <h1 class="page-title">Residence and Leases</h1>
+        <p class="page-subtitle">
+          Pick a property, review occupants, and build or attach a lease PDF
+        </p>
       </div>
     </div>
 
@@ -12,7 +14,7 @@
     </Message>
 
     <Card class="mb-3">
-      <template #title>Select a property</template>
+      <template #title>Property</template>
       <template #content>
         <div v-if="propertyStore.loading && properties.length === 0" class="state-block">
           <ProgressSpinner />
@@ -23,7 +25,7 @@
           <Button label="Go to properties" icon="pi pi-building" as="router-link" to="/properties" />
         </div>
         <div v-else class="property-picker">
-          <label class="field-label" for="residence-property">Property</label>
+          <label class="field-label" for="residence-property">Select a property</label>
           <Select
             id="residence-property"
             v-model="selectedPropertyId"
@@ -34,34 +36,76 @@
             fluid
             aria-label="Property"
           />
+          <p class="picker-hint">
+            Leases are scoped to one property at a time — not a global lease list.
+          </p>
         </div>
       </template>
     </Card>
 
     <template v-if="selectedPropertyId !== null">
+      <Message severity="info" class="mb-3 metro-note" :closable="false">
+        Metro Nashville landlord registration (1–4 unit / condo rentals) is an owner obligation via
+        Codes / ePermits — it is outside the lease wizard. See
+        <a
+          href="https://www.nashville.gov/departments/codes/property-standards/landlord-registration"
+          target="_blank"
+          rel="noopener noreferrer"
+          >nashville.gov landlord registration</a
+        >.
+      </Message>
+
       <div class="detail-header">
         <div>
-          <h2 class="section-title">Residents</h2>
-          <p class="detail-subtitle">
-            For: <strong>{{ selectedPropertyName }}</strong>
-          </p>
+          <h2 class="section-title">{{ selectedPropertyName }}</h2>
+          <p class="detail-subtitle">Current occupants are shown read-only in the list below.</p>
         </div>
-        <Button
-          v-if="!showResidentForm"
-          label="Add resident"
-          icon="pi pi-user-plus"
-          size="large"
-          @click="openAdd"
-        />
-        <Button
-          v-else
-          label="Cancel"
-          icon="pi pi-times"
-          outlined
-          size="large"
-          @click="cancelForm"
-        />
+        <div class="header-actions">
+          <SelectButton
+            v-model="rosterMode"
+            :options="rosterOptions"
+            optionLabel="label"
+            optionValue="value"
+            aria-label="Current or former residents"
+          />
+          <Button
+            v-if="!showResidentForm"
+            label="Add resident"
+            icon="pi pi-user-plus"
+            outlined
+            size="large"
+            @click="openAdd"
+          />
+          <Button
+            v-else
+            label="Cancel"
+            icon="pi pi-times"
+            outlined
+            size="large"
+            @click="cancelForm"
+          />
+          <Button
+            label="Add lease"
+            icon="pi pi-file-edit"
+            size="large"
+            :disabled="rosterMode !== 'current'"
+            @click="startLeaseForProperty"
+          />
+        </div>
       </div>
+
+      <Message v-if="leaseGuardMessage" severity="warn" class="mb-3" :closable="false">
+        {{ leaseGuardMessage }}
+        <div class="guard-actions">
+          <Button
+            label="Continue anyway"
+            size="small"
+            severity="warning"
+            @click="confirmLeaseDespiteGuard"
+          />
+          <Button label="Cancel" size="small" text @click="leaseGuardMessage = null" />
+        </div>
+      </Message>
 
       <Message v-if="residenceStore.error" severity="error" class="mb-3" :closable="false">
         {{ residenceStore.error }}
@@ -125,25 +169,37 @@
 
       <Card class="mb-3">
         <template #title>
-          Current residents ({{ residenceStore.currentResidents.length }})
+          {{ rosterMode === 'current' ? 'Current' : 'Former' }} residents
+          ({{ displayedResidents.length }})
         </template>
         <template #content>
-          <div v-if="residenceStore.loading && residenceStore.currentResidents.length === 0" class="state-block">
+          <div v-if="residenceStore.loading && displayedResidents.length === 0" class="state-block">
             <ProgressSpinner />
           </div>
-          <p v-else-if="residenceStore.currentResidents.length === 0" class="empty-mini">
-            No current residents yet.
+          <p v-else-if="displayedResidents.length === 0" class="empty-mini">
+            {{
+              rosterMode === 'current'
+                ? 'No current residents yet. Add a resident or start a lease.'
+                : 'No former residents yet.'
+            }}
           </p>
           <div v-else class="resident-list">
-            <div v-for="r in residenceStore.currentResidents" :key="r.id" class="resident-row">
+            <div
+              v-for="r in displayedResidents"
+              :key="r.id"
+              class="resident-row"
+              :class="{ former: rosterMode === 'former' }"
+            >
               <div class="resident-top">
                 <div>
                   <div class="resident-name">
                     {{ r.name }}
                     <span v-if="r.is_minor" class="minor-flag">Minor</span>
+                    <span v-if="documentsByResidence[r.id]" class="lease-flag">Lease PDF</span>
                   </div>
                   <div class="resident-meta">
                     <span>Move-in: {{ r.start_date }}</span>
+                    <span v-if="r.end_date"> · End: {{ r.end_date }}</span>
                     <span v-if="r.monthly_rent > 0"> · Rent: {{ formatCurrency(r.monthly_rent) }}/mo</span>
                     <span v-if="r.phone"> · {{ r.phone }}</span>
                     <span v-else-if="r.email"> · {{ r.email }}</span>
@@ -158,6 +214,7 @@
                     @click="openEdit(r)"
                   />
                   <Button
+                    v-if="rosterMode === 'current'"
                     label="Move out"
                     outlined
                     size="large"
@@ -219,100 +276,10 @@
                   :disabled="!moveOutEndDate"
                   @click="confirmMoveOut"
                 />
-                <Button
-                  label="Cancel"
-                  outlined
-                  size="large"
-                  @click="cancelMoveOut"
-                />
+                <Button label="Cancel" outlined size="large" @click="cancelMoveOut" />
               </div>
             </template>
           </Card>
-        </template>
-      </Card>
-
-      <Card>
-        <template #title>
-          Former residents ({{ residenceStore.formerResidents.length }})
-        </template>
-        <template #content>
-          <Button
-            :label="showFormer ? 'Hide former residents' : 'Show former residents'"
-            :icon="showFormer ? 'pi pi-chevron-up' : 'pi pi-chevron-down'"
-            text
-            size="large"
-            class="mb-3"
-            @click="showFormer = !showFormer"
-          />
-          <div v-if="showFormer">
-            <p v-if="residenceStore.formerResidents.length === 0" class="empty-mini">
-              No former residents yet.
-            </p>
-            <div v-else class="resident-list">
-              <div
-                v-for="r in residenceStore.formerResidents"
-                :key="r.id"
-                class="resident-row former"
-              >
-                <div class="resident-top">
-                  <div>
-                    <div class="resident-name">
-                      {{ r.name }}
-                      <span v-if="r.is_minor" class="minor-flag">Minor</span>
-                    </div>
-                    <div class="resident-meta">
-                      <span>Move-in: {{ r.start_date }} · End: {{ r.end_date ?? '—' }}</span>
-                      <span v-if="r.phone"> · {{ r.phone }}</span>
-                    </div>
-                  </div>
-                  <div class="resident-actions">
-                    <Button
-                      icon="pi pi-pencil"
-                      outlined
-                      size="large"
-                      aria-label="Edit resident"
-                      @click="openEdit(r)"
-                    />
-                  </div>
-                </div>
-                <div class="lease-panel">
-                  <div class="lease-panel-label">Lease</div>
-                  <div class="lease-panel-actions">
-                    <input
-                      :ref="(el) => setFileInputRef(r.id, el)"
-                      type="file"
-                      accept="application/pdf,.pdf"
-                      class="file-input"
-                      @change="(e) => onLeaseFileSelected(r.id, e)"
-                    />
-                    <Button
-                      v-if="documentsByResidence[r.id]"
-                      icon="pi pi-download"
-                      outlined
-                      size="large"
-                      aria-label="Download lease PDF"
-                      :loading="docBusyId === r.id"
-                      @click="downloadLease(r.id)"
-                    />
-                    <Button
-                      :label="documentsByResidence[r.id] ? 'Replace PDF' : 'Upload lease PDF'"
-                      icon="pi pi-file-pdf"
-                      outlined
-                      size="large"
-                      :loading="docBusyId === r.id"
-                      @click="triggerLeaseUpload(r.id)"
-                    />
-                    <Button
-                      label="Build lease"
-                      icon="pi pi-file-edit"
-                      size="large"
-                      @click="openLeaseBuilder(r.id)"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
         </template>
       </Card>
     </template>
@@ -321,7 +288,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import Button from 'primevue/button'
 import Card from 'primevue/card'
 import Checkbox from 'primevue/checkbox'
@@ -332,6 +299,7 @@ import InputNumber from 'primevue/inputnumber'
 import Message from 'primevue/message'
 import ProgressSpinner from 'primevue/progressspinner'
 import Select from 'primevue/select'
+import SelectButton from 'primevue/selectbutton'
 import { useToast } from 'primevue/usetoast'
 import { documentApi } from '@/api/client'
 import { usePropertyStore } from '@/stores/property'
@@ -343,6 +311,7 @@ import type {
   UpdateResidenceRequest,
 } from '@/types/residence'
 
+const route = useRoute()
 const router = useRouter()
 const propertyStore = usePropertyStore()
 const residenceStore = useResidenceStore()
@@ -353,11 +322,25 @@ const properties = computed(() => propertyStore.properties ?? [])
 const selectedPropertyId = ref<number | null>(null)
 const showAddForm = ref(false)
 const editingId = ref<number | null>(null)
-const showFormer = ref(false)
+const rosterMode = ref<'current' | 'former'>('current')
+const rosterOptions: { label: string; value: 'current' | 'former' }[] = [
+  { label: 'Current', value: 'current' },
+  { label: 'Former', value: 'former' },
+]
 const showResidentForm = computed(() => showAddForm.value || editingId.value !== null)
 const documentsByResidence = ref<Record<number, DocumentMeta>>({})
 const docBusyId = ref<number | null>(null)
 const fileInputs = ref<Record<number, HTMLInputElement | null>>({})
+const leaseGuardMessage = ref<string | null>(null)
+const pendingLeaseTarget = ref<{ kind: 'property' } | { kind: 'residence'; id: number } | null>(
+  null,
+)
+
+const displayedResidents = computed(() =>
+  rosterMode.value === 'current'
+    ? residenceStore.currentResidents
+    : residenceStore.formerResidents,
+)
 
 const form = ref<CreateResidenceRequest>({
   property_id: 0,
@@ -413,15 +396,33 @@ const selectedProperty = computed(() => {
 
 const selectedPropertyName = computed(() => selectedProperty.value?.name ?? 'Unknown')
 
-onMounted(() => {
-  propertyStore.fetchProperties()
+onMounted(async () => {
+  await propertyStore.fetchProperties()
+  applyPropertyQuery()
 })
+
+watch(
+  () => route.query.propertyId,
+  () => applyPropertyQuery(),
+)
+
+function applyPropertyQuery() {
+  const raw = route.query.propertyId
+  const id = Number(Array.isArray(raw) ? raw[0] : raw)
+  if (Number.isFinite(id) && id > 0) {
+    selectedPropertyId.value = id
+    return
+  }
+  if (selectedPropertyId.value === null && properties.value.length > 0) {
+    selectedPropertyId.value = properties.value[0].id
+  }
+}
 
 watch(
   () => properties.value,
   (props) => {
     if (selectedPropertyId.value === null && props.length > 0) {
-      selectedPropertyId.value = props[0].id
+      applyPropertyQuery()
     }
   },
 )
@@ -431,8 +432,13 @@ watch(
   async (id) => {
     if (id === null) return
     cancelForm()
-    showFormer.value = false
+    rosterMode.value = 'current'
+    leaseGuardMessage.value = null
     documentsByResidence.value = {}
+    // Keep URL deep-linkable without fighting the user mid-select.
+    if (String(route.query.propertyId ?? '') !== String(id)) {
+      router.replace({ name: 'residences', query: { propertyId: String(id) } })
+    }
     await residenceStore.fetchCurrentResidents(id)
     await residenceStore.fetchFormerResidents(id)
     await loadDocumentsForLoadedResidents()
@@ -461,8 +467,61 @@ async function loadDocumentsForLoadedResidents() {
   documentsByResidence.value = next
 }
 
+function residentsWithLeasePdf(): Residence[] {
+  return residenceStore.currentResidents.filter((r) => documentsByResidence.value[r.id])
+}
+
 function openLeaseBuilder(residenceId: number) {
-  router.push({ name: 'lease-builder', params: { id: residenceId } })
+  const othersWithLease = residentsWithLeasePdf().filter((r) => r.id !== residenceId)
+  if (othersWithLease.length > 0) {
+    pendingLeaseTarget.value = { kind: 'residence', id: residenceId }
+    leaseGuardMessage.value = `Another current resident already has a lease PDF (${othersWithLease
+      .map((r) => r.name)
+      .join(', ')}). Building another lease may overlap an active tenancy.`
+    return
+  }
+  navigateToBuilder({ residenceId })
+}
+
+function startLeaseForProperty() {
+  if (selectedPropertyId.value === null) return
+  const withLease = residentsWithLeasePdf()
+  if (withLease.length > 0) {
+    pendingLeaseTarget.value = { kind: 'property' }
+    leaseGuardMessage.value = `This property already has an active lease PDF for: ${withLease
+      .map((r) => r.name)
+      .join(', ')}. Create another only if intentional.`
+    return
+  }
+  if (residenceStore.currentResidents.length > 0) {
+    // Soft warn when occupants exist but no PDF yet — still allow.
+  }
+  navigateToBuilder({ propertyId: selectedPropertyId.value })
+}
+
+function confirmLeaseDespiteGuard() {
+  const target = pendingLeaseTarget.value
+  leaseGuardMessage.value = null
+  pendingLeaseTarget.value = null
+  if (!target) return
+  if (target.kind === 'residence') navigateToBuilder({ residenceId: target.id })
+  else if (selectedPropertyId.value !== null) {
+    navigateToBuilder({ propertyId: selectedPropertyId.value })
+  }
+}
+
+function navigateToBuilder(opts: { residenceId?: number; propertyId?: number }) {
+  if (opts.residenceId) {
+    router.push({
+      name: 'lease-builder',
+      params: { id: String(opts.residenceId) },
+    })
+    return
+  }
+  router.push({
+    name: 'lease-builder-new',
+    query: { propertyId: String(opts.propertyId) },
+  })
 }
 
 function triggerLeaseUpload(residenceId: number) {
@@ -676,6 +735,12 @@ async function confirmMoveOut() {
   max-width: 28rem;
 }
 
+.picker-hint {
+  margin: 0.15rem 0 0;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
 .field-label {
   font-weight: 600;
   font-size: 0.9rem;
@@ -690,6 +755,13 @@ async function confirmMoveOut() {
   flex-wrap: wrap;
 }
 
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
 .section-title {
   margin: 0;
   font-size: 1.2rem;
@@ -698,6 +770,18 @@ async function confirmMoveOut() {
 .detail-subtitle {
   margin: 0.25rem 0 0;
   color: var(--text-secondary);
+}
+
+.metro-note a {
+  color: inherit;
+  font-weight: 600;
+}
+
+.guard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
 }
 
 .form-grid {
@@ -777,17 +861,27 @@ async function confirmMoveOut() {
   display: flex;
   align-items: center;
   gap: 0.4rem;
+  flex-wrap: wrap;
 }
 
-.minor-flag {
+.minor-flag,
+.lease-flag {
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--p-primary-700, #0b524c);
-  background: var(--accent-soft, #e6f5f4);
   border-radius: 999px;
   padding: 0.1rem 0.45rem;
+}
+
+.minor-flag {
+  color: var(--p-primary-700, #0b524c);
+  background: var(--accent-soft, #e6f5f4);
+}
+
+.lease-flag {
+  color: #5b3d12;
+  background: #f5e6c8;
 }
 
 .resident-meta {

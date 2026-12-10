@@ -11,6 +11,14 @@
         />
         <h1 class="page-title">{{ pageTitle }}</h1>
         <p class="page-subtitle">Update details, photos, financials, or remove this property</p>
+        <Button
+          v-if="property"
+          label="Residence and Leases"
+          icon="pi pi-home"
+          outlined
+          class="mt-2"
+          @click="goResidences"
+        />
       </div>
     </div>
 
@@ -589,6 +597,11 @@ async function loadProperty(id: number) {
 
 function goBack() {
   router.push({ name: 'properties' })
+}
+
+function goResidences() {
+  if (!property.value) return
+  router.push({ name: 'residences', query: { propertyId: String(property.value.id) } })
 }
 
 async function saveDetails() {

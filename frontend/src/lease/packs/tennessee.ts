@@ -1,4 +1,4 @@
-import type { LeaseAnswers, LeaseClauseSection, LeaseStepId } from '../types'
+import type { LeaseAnswers, LeaseClauseSection, LeaseStepId, LeaseTermType } from '../types'
 import type { StatePack } from './types'
 
 function money(n: number): string {
@@ -34,11 +34,13 @@ export const tennesseePack: StatePack = {
 
   defaults: {
     statePackId: 'TN',
+    termType: '12',
+    landlordName: 'Bill',
     lateFeeGraceDays: 5,
     lateFeePercentOfPastDue: 10,
     nonrenewalNoticeDays: 60,
-    rentIncreaseNoticeDays: 90,
     rentDueDay: 1,
+    rentIncreaseNoticeDays: 90,
     entryNoticeHours: 24,
     allowEndOfTermShowings: true,
     chargesDeposit: true,
@@ -48,6 +50,7 @@ export const tennesseePack: StatePack = {
     requireRentersInsurance: true,
     includeNonpaymentNoticeWaiver: false,
     includeLeadDisclosure: false,
+    specialConditions: '',
     repairRequestProcedure:
       'Tenant shall promptly report needed repairs to the disclosed maintenance phone, email, or portal. Landlord shall keep the premises fit and habitable as required by law.',
     utilityElectric: 'tenant',
@@ -58,79 +61,90 @@ export const tennesseePack: StatePack = {
   },
 
   hints: {
-    deposit:
-      'Tennessee URLTA does not set a dollar cap on residential security deposits (process rules apply instead). If a deposit is charged, disclose the bank/institution location at signing. Market practice is often 1–2 months’ rent.',
-    lateFees:
-      'URLTA: no late fee until a 5-day grace period (counted from and including the due date) has passed; fee may not exceed 10% of rent past due. If day 5 is Sunday or a legal holiday, payment on the next business day is timely for late-fee purposes.',
+    term:
+      'Month-to-month uses a 30-day URLTA termination notice. Fixed terms of one year or more default to ≥60 days’ Metro nonrenewal notice.',
     landlord:
-      'URLTA requires written disclosure of (1) the managing agent’s name and address, (2) an owner or agent authorized to accept service of process and notices, and (3) a maintenance phone, email, or online portal.',
-    entryNotices:
-      'For Davidson County leases of one year or longer, Metro rules commonly require ≥60 days’ nonrenewal notice unless the lease already provides ≥60 days. Rent-increase notice is often ≥90 days unless the lease embeds a ≥60-day increase clause. End-of-term showings need an express lease grant plus ≥24 hours’ notice.',
-    insuranceMaintenance:
-      'Landlord must advise in writing that landlord will not provide fire/casualty insurance for tenant’s personal property. Habitability duties cannot be waived.',
+      'Landlord or entity name printed on the lease. Defaults to Bill — edit freely; templates never hard-code the name.',
+    residents: 'Primary tenant and any additional occupants authorized to live in the unit.',
     premises:
-      'If the dwelling was built before 1978, federal lead-based paint disclosure and the EPA pamphlet are required before the tenant becomes obligated.',
+      'If the dwelling was built before 1978 (or year is unknown), a lead-based paint step appears next after disclosures.',
+    rentDeposit:
+      'URLTA: no late fee until a 5-day grace period (from and including the due date); fee ≤ 10% of rent past due. Deposit amount here; bank location is on the Disclosures step.',
+    disclosures:
+      'URLTA requires manager name/address, service-of-process agent, maintenance contact, personal-property insurance notice, and deposit bank/institution location when a deposit is charged.',
+    lead: 'Federal lead disclosure and EPA pamphlet are required before the tenant becomes obligated for pre-1978 housing.',
+    houseRules: 'Spell out who pays utilities and the pets/smoking rules for this dwelling.',
+    stipulations:
+      'Optional free-form conditions (quiet hours, parking, storage, etc.). Do not add language that waives URLTA rights.',
   },
 
   validateStep(stepId: LeaseStepId, a: LeaseAnswers): string | null {
     switch (stepId) {
-      case 'tenant':
-        return required(a.tenantName, 'Tenant name')
+      case 'term':
+        if (!a.termType) return 'Choose a lease term.'
+        if (!a.startDate) return 'Lease start date is required.'
+        if (a.termType === 'month-to-month') {
+          if (a.nonrenewalNoticeDays < 10) {
+            return 'Month-to-month termination notice should be at least 10 days (URLTA uses 30 for month-to-month).'
+          }
+          return null
+        }
+        if (!a.endDate) return 'Lease end date is required for fixed terms.'
+        if (a.endDate < a.startDate) return 'End date must be on or after the start date.'
+        if (isYearOrLonger(a.termType) && a.nonrenewalNoticeDays < 60) {
+          return 'For Davidson County leases of one year or more, use at least 60 days’ nonrenewal notice.'
+        }
+        return null
       case 'landlord':
-        return (
-          required(a.landlordName, 'Landlord name') ||
+        return required(a.landlordName, 'Landlord name')
+      case 'residents':
+        return required(a.tenantName, 'Primary tenant name')
+      case 'premises':
+        return required(a.premisesAddress, 'Premises address')
+      case 'rentDeposit':
+        if (a.monthlyRent < 0) return 'Monthly rent cannot be negative.'
+        if (a.rentDueDay < 1 || a.rentDueDay > 28) return 'Rent due day should be between 1 and 28.'
+        if (a.rentIncreaseNoticeDays < 60) {
+          return 'Use at least 60 days’ rent-increase notice in the lease (Davidson County practice often defaults to 90).'
+        }
+        if (a.lateFeeGraceDays < 5) return 'Grace period must be at least 5 days under URLTA.'
+        if (a.lateFeePercentOfPastDue < 0 || a.lateFeePercentOfPastDue > 10) {
+          return 'Late fee cannot exceed 10% of rent past due under URLTA.'
+        }
+        if (a.chargesDeposit && a.depositAmount < 0) return 'Deposit amount cannot be negative.'
+        return null
+      case 'disclosures': {
+        const contacts =
           required(a.managerName, 'Manager name') ||
           required(a.managerAddress, 'Manager address') ||
           required(a.serviceAgentName, 'Service-of-process agent name') ||
           required(a.serviceAgentAddress, 'Service-of-process agent address') ||
           required(a.maintenanceContact, 'Maintenance contact')
-        )
-      case 'premises':
-        return required(a.premisesAddress, 'Premises address')
-      case 'term':
-        if (!a.startDate) return 'Lease start date is required.'
-        if (!a.endDate) return 'Lease end date is required.'
-        if (a.endDate < a.startDate) return 'End date must be on or after the start date.'
-        if (termLengthDays(a.startDate, a.endDate) >= 365 && a.nonrenewalNoticeDays < 60) {
-          return 'For Davidson County leases of one year or more, use at least 60 days’ nonrenewal notice.'
+        if (contacts) return contacts
+        if (a.chargesDeposit) {
+          const bank = required(a.depositBankLocation, 'Deposit bank / institution location')
+          if (bank) return bank
+        }
+        if (!a.acknowledgeNoLandlordContentsInsurance) {
+          return 'Confirm the personal-property insurance disclosure (required under URLTA).'
+        }
+        if (!a.repairRequestProcedure.trim()) return 'Repair request procedure is required.'
+        if (a.entryNoticeHours < 24 && a.allowEndOfTermShowings) {
+          return 'End-of-term showings require at least 24 hours’ notice under URLTA when granted in the lease.'
         }
         return null
-      case 'rent':
-        if (a.monthlyRent < 0) return 'Monthly rent cannot be negative.'
-        if (a.rentDueDay < 1 || a.rentDueDay > 28) return 'Rent due day should be between 1 and 28.'
-        if (a.rentIncreaseNoticeDays < 60) {
-          return 'Use at least 60 days’ rent-increase notice in the lease (Davidson County practice often defaults to 90 if not embedded).'
+      }
+      case 'lead':
+        if (!a.includeLeadDisclosure) {
+          return 'Enable the lead-based paint disclosure acknowledgment (federal requirement for pre-1978 / unknown year).'
         }
         return null
-      case 'deposit':
-        if (!a.chargesDeposit) return null
-        if (a.depositAmount < 0) return 'Deposit amount cannot be negative.'
-        return required(a.depositBankLocation, 'Deposit bank / institution location')
-      case 'lateFees':
-        if (a.lateFeeGraceDays < 5) return 'Grace period must be at least 5 days under URLTA.'
-        if (a.lateFeePercentOfPastDue < 0 || a.lateFeePercentOfPastDue > 10) {
-          return 'Late fee cannot exceed 10% of rent past due under URLTA.'
-        }
-        return null
-      case 'utilities':
-        return null
-      case 'petsSmoking':
+      case 'houseRules':
         if (a.petsAllowed && !a.petsDescription.trim()) {
           return 'Describe allowed pets (type/number) or turn pets off.'
         }
         return null
-      case 'insuranceMaintenance':
-        if (!a.acknowledgeNoLandlordContentsInsurance) {
-          return 'Confirm the personal-property insurance disclosure (required under URLTA).'
-        }
-        return required(a.repairRequestProcedure, 'Repair request procedure')
-      case 'entryNotices':
-        if (a.entryNoticeHours < 24 && a.allowEndOfTermShowings) {
-          return 'End-of-term showings require at least 24 hours’ notice under URLTA when granted in the lease.'
-        }
-        if (a.yearBuilt !== null && a.yearBuilt < 1978 && !a.includeLeadDisclosure) {
-          return 'Pre-1978 housing: enable the lead-based paint disclosure acknowledgment (federal requirement).'
-        }
+      case 'stipulations':
         return null
       default:
         return null
@@ -163,10 +177,7 @@ export const tennesseePack: StatePack = {
 
     sections.push({
       heading: '3. Term',
-      paragraphs: [
-        `The lease term begins on ${a.startDate} and ends on ${a.endDate}, unless earlier terminated as provided by law or this Agreement.`,
-        `If Landlord does not intend to renew a term of one year or greater, Landlord shall give Tenant at least ${a.nonrenewalNoticeDays} days’ written notice before the end of the term of intent not to renew.`,
-      ],
+      paragraphs: termParagraphs(a),
     })
 
     sections.push({
@@ -260,7 +271,7 @@ export const tennesseePack: StatePack = {
       paragraphs: [
         `Landlord may enter the premises to inspect, make repairs, supply services, or exhibit the dwelling as provided by law and this Agreement. Except in emergencies or as otherwise allowed by law, Landlord will provide at least ${a.entryNoticeHours} hours’ notice before entry when practicable.`,
         a.allowEndOfTermShowings
-          ? `During the final 30 days of the tenancy, Landlord may show the premises to prospective tenants upon at least 24 hours’ notice to Tenant.`
+          ? 'During the final 30 days of the tenancy, Landlord may show the premises to prospective tenants upon at least 24 hours’ notice to Tenant.'
           : 'This Agreement does not grant Landlord a special right to show the premises to prospective tenants during the final 30 days beyond other lawful entry rights.',
       ],
     })
@@ -283,12 +294,18 @@ export const tennesseePack: StatePack = {
       })
     }
 
+    if (a.specialConditions.trim()) {
+      sections.push({
+        heading: 'Special conditions & stipulations',
+        paragraphs: [a.specialConditions.trim()],
+      })
+    }
+
     sections.push({
       heading: 'Prohibited provisions; governing law',
       paragraphs: [
         'Tenant does not waive rights or remedies under URLTA. This Agreement does not include a confession of judgment or an unlawful exculpation/indemnity for Landlord liability arising under law.',
         TN_GOVERNING_LAW,
-        'Metro Nashville landlord registration (where required for the unit type) is an owner compliance obligation and is separate from this lease form.',
       ],
     })
 
@@ -303,39 +320,93 @@ export const tennesseePack: StatePack = {
   },
 }
 
-function termLengthDays(start: string, end: string): number {
-  const s = Date.parse(start)
-  const e = Date.parse(end)
-  if (!Number.isFinite(s) || !Number.isFinite(e)) return 0
-  return Math.round((e - s) / (1000 * 60 * 60 * 24))
+function isYearOrLonger(termType: LeaseTermType): boolean {
+  return termType === '12' || termType === '24'
+}
+
+function termParagraphs(a: LeaseAnswers): string[] {
+  if (a.termType === 'month-to-month') {
+    return [
+      `This tenancy is month-to-month beginning on ${a.startDate}, and continues until terminated by either party with at least ${a.nonrenewalNoticeDays} days’ written notice before the periodic rental date specified in the notice (URLTA month-to-month minimum is 30 days).`,
+    ]
+  }
+  const label =
+    a.termType === '3'
+      ? '3 months'
+      : a.termType === '6'
+        ? '6 months'
+        : a.termType === '12'
+          ? '12 months'
+          : '24 months'
+  return [
+    `The lease term is ${label}, beginning on ${a.startDate} and ending on ${a.endDate}, unless earlier terminated as provided by law or this Agreement.`,
+    isYearOrLonger(a.termType)
+      ? `If Landlord does not intend to renew, Landlord shall give Tenant at least ${a.nonrenewalNoticeDays} days’ written notice before the end of the term of intent not to renew.`
+      : `Either party may give written notice of intent not to continue after ${a.endDate} according to this Agreement and applicable law.`,
+  ]
+}
+
+/** Add months to an ISO date string (yyyy-mm-dd), returning ISO. */
+export function addMonthsISO(startISO: string, months: number): string {
+  const [y, m, d] = startISO.split('-').map(Number)
+  if (!y || !m || !d) return ''
+  const dt = new Date(y, m - 1, d)
+  dt.setMonth(dt.getMonth() + months)
+  const yy = dt.getFullYear()
+  const mm = String(dt.getMonth() + 1).padStart(2, '0')
+  const dd = String(dt.getDate()).padStart(2, '0')
+  return `${yy}-${mm}-${dd}`
+}
+
+export function applyTermTypeDefaults(a: LeaseAnswers): void {
+  if (a.termType === 'month-to-month') {
+    a.endDate = ''
+    if (a.nonrenewalNoticeDays < 30) a.nonrenewalNoticeDays = 30
+    return
+  }
+  const months = Number(a.termType)
+  if (a.startDate && Number.isFinite(months)) {
+    a.endDate = addMonthsISO(a.startDate, months)
+  }
+  if (isYearOrLonger(a.termType) && a.nonrenewalNoticeDays < 60) {
+    a.nonrenewalNoticeDays = 60
+  }
 }
 
 /** Empty answers shell; merge pack defaults + residence/property prefills in the view. */
 export function emptyLeaseAnswers(pack: StatePack): LeaseAnswers {
   return {
     statePackId: pack.id,
-    tenantName: '',
-    additionalOccupants: '',
-    landlordName: '',
-    managerName: '',
-    managerAddress: '',
-    serviceAgentName: '',
-    serviceAgentAddress: '',
-    maintenanceContact: '',
-    premisesAddress: '',
-    unitLabel: '',
-    yearBuilt: null,
+    termType: '12',
     startDate: '',
     endDate: '',
     nonrenewalNoticeDays: 60,
+    landlordName: 'Bill',
+    tenantName: '',
+    additionalOccupants: '',
+    premisesAddress: '',
+    unitLabel: '',
+    yearBuilt: null,
     monthlyRent: 0,
     rentDueDay: 1,
     rentIncreaseNoticeDays: 90,
     chargesDeposit: true,
     depositAmount: 0,
-    depositBankLocation: '',
     lateFeeGraceDays: 5,
     lateFeePercentOfPastDue: 10,
+    managerName: '',
+    managerAddress: '',
+    serviceAgentName: '',
+    serviceAgentAddress: '',
+    maintenanceContact: '',
+    depositBankLocation: '',
+    acknowledgeNoLandlordContentsInsurance: false,
+    requireRentersInsurance: true,
+    repairRequestProcedure: '',
+    entryNoticeHours: 24,
+    allowEndOfTermShowings: true,
+    includeNonpaymentNoticeWaiver: false,
+    includeLeadDisclosure: false,
     utilityElectric: 'tenant',
     utilityGas: 'tenant',
     utilityWater: 'tenant',
@@ -346,13 +417,7 @@ export function emptyLeaseAnswers(pack: StatePack): LeaseAnswers {
     petFee: 0,
     smokingAllowed: false,
     smokingNotes: '',
-    acknowledgeNoLandlordContentsInsurance: false,
-    requireRentersInsurance: true,
-    repairRequestProcedure: '',
-    entryNoticeHours: 24,
-    allowEndOfTermShowings: true,
-    includeNonpaymentNoticeWaiver: false,
-    includeLeadDisclosure: false,
+    specialConditions: '',
     ...pack.defaults,
   }
 }

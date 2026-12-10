@@ -122,6 +122,13 @@
             </div>
             <div class="property-actions">
               <Button
+                icon="pi pi-home"
+                label="Leases"
+                outlined
+                aria-label="Residence and leases"
+                @click="openResidences(property)"
+              />
+              <Button
                 icon="pi pi-pencil"
                 label="Edit"
                 outlined
@@ -191,6 +198,10 @@ function openForm() {
 
 function openEdit(property: Property) {
   router.push({ name: 'property-edit', params: { id: String(property.id) } })
+}
+
+function openResidences(property: Property) {
+  router.push({ name: 'residences', query: { propertyId: String(property.id) } })
 }
 
 function closeForm() {
