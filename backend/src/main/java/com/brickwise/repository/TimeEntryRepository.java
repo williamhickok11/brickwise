@@ -93,8 +93,15 @@ public class TimeEntryRepository {
                 args.add(propertyId);
             }
         }
-        if (startDate != null && !startDate.isBlank()) { sql.append(" AND date >= ?"); args.add(startDate); }
-        if (endDate != null && !endDate.isBlank()) { sql.append(" AND date <= ?"); args.add(endDate); }
+        // Bind as java.sql.Date — Postgres rejects `date_col >= text` without an explicit cast.
+        if (startDate != null && !startDate.isBlank()) {
+            sql.append(" AND date >= ?");
+            args.add(Date.valueOf(startDate.trim()));
+        }
+        if (endDate != null && !endDate.isBlank()) {
+            sql.append(" AND date <= ?");
+            args.add(Date.valueOf(endDate.trim()));
+        }
         if (category != null && !category.isBlank()) { sql.append(" AND category = ?"); args.add(category); }
         // Chronological (oldest first) for the UI list and CSV export.
         sql.append(" ORDER BY date ASC, id ASC");

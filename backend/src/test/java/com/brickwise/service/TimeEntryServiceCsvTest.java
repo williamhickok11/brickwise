@@ -27,9 +27,24 @@ class TimeEntryServiceCsvTest {
         e.setMileage(10.0);
         e.setPropertyId(7);
 
-        String csv = service.toCsv(List.of(e));
-        assertTrue(csv.startsWith("Date,Activity Category,Description,Time Spent (hrs),Notes,Mileage,Property ID\n"));
+        TimeEntry e2 = new TimeEntry();
+        e2.setId(2);
+        e2.setDate(LocalDate.of(2026, 3, 16));
+        e2.setCategory("Accounting & Admin");
+        e2.setDescription("Books");
+        e2.setHours(1.5);
+        e2.setNotes("");
+        e2.setMileage(0.0);
+        e2.setPropertyId(null);
+        e.setId(1);
+
+        String csv = service.toCsv(List.of(e2, e)); // out of order on purpose
+        assertTrue(csv.startsWith(
+                "Date,Activity Category,Description,Time Spent (hrs),Cumulative Hours,Notes,Mileage,Property ID\n"));
         assertTrue(csv.contains("\"Checked unit \"\"A\"\" and porch\""));
         assertTrue(csv.contains(",7\n"));
+        // Cumulative is computed at export time: 2.5 then 4.0
+        assertTrue(csv.contains(",2.5,2.5,"));
+        assertTrue(csv.contains(",1.5,4,"));
     }
 }
