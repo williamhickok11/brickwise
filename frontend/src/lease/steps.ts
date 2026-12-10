@@ -1,70 +1,66 @@
-import type { LeaseStepDef } from './types'
+import type { LeaseAnswers, LeaseStepDef } from './types'
 
-/** Shared wizard order. Packs customize validation/hints/clauses — not the step list shape. */
+/** Condensed wizard order from TENNESSEE_LEASE_REQUIREMENTS.md + planning call. */
 export const LEASE_STEPS: LeaseStepDef[] = [
-  {
-    id: 'tenant',
-    title: 'Tenant',
-    help: 'Confirm who will sign as tenant. Pre-filled from the resident record when available.',
-  },
-  {
-    id: 'landlord',
-    title: 'Landlord & contacts',
-    help: 'Landlord identity plus required manager, service-of-process, and maintenance disclosures.',
-  },
-  {
-    id: 'premises',
-    title: 'Premises',
-    help: 'Property address for the lease and year built (for lead disclosure).',
-  },
   {
     id: 'term',
     title: 'Lease term',
-    help: 'Start and end dates, plus nonrenewal notice timing.',
+    help: 'Choose the term length first. Start date sets the calendar; fixed terms get an end date automatically.',
   },
   {
-    id: 'rent',
-    title: 'Rent',
-    help: 'Monthly rent, due date, and rent-increase notice.',
+    id: 'landlord',
+    title: 'Landlord',
+    help: 'Landlord or entity name on the lease. Defaults to Bill — change anytime; never hard-coded in the PDF.',
   },
   {
-    id: 'deposit',
-    title: 'Security deposit',
-    help: 'Whether a deposit is charged, amount, and bank location disclosure.',
+    id: 'residents',
+    title: 'Residents',
+    help: 'Who signs and lives here. Pre-filled from the unit when available; add more residents on this step.',
   },
   {
-    id: 'lateFees',
-    title: 'Late fees',
-    help: 'Grace period and late-fee percentage of rent past due.',
+    id: 'premises',
+    title: 'Property & unit',
+    help: 'Premises address and optional unit. Year built drives the lead-paint step.',
   },
   {
-    id: 'utilities',
-    title: 'Utilities',
-    help: 'Who pays each utility or service.',
+    id: 'rentDeposit',
+    title: 'Rent & deposit',
+    help: 'Monthly rent, due day, late fees (5-day grace, ≤10% of past due), and security deposit amount.',
   },
   {
-    id: 'petsSmoking',
-    title: 'Pets & smoking',
-    help: 'Pets policy and smoking rules for the dwelling.',
+    id: 'disclosures',
+    title: 'Disclosures',
+    help: 'URLTA manager/service/maintenance contacts, deposit bank location, insurance notice, entry, and optional waiver.',
   },
   {
-    id: 'insuranceMaintenance',
-    title: 'Insurance & maintenance',
-    help: 'Personal-property insurance disclosure, renters insurance, and repair requests.',
+    id: 'lead',
+    title: 'Lead-based paint',
+    help: 'Federal lead disclosure for housing built before 1978 (or when year built is unknown).',
+    when: (a: LeaseAnswers) => a.yearBuilt === null || a.yearBuilt < 1978,
   },
   {
-    id: 'entryNotices',
-    title: 'Entry & notices',
-    help: 'Entry notice, end-of-term showings, optional nonpayment waiver, and lead disclosure.',
+    id: 'houseRules',
+    title: 'House rules',
+    help: 'Utilities, pets, and smoking.',
+  },
+  {
+    id: 'stipulations',
+    title: 'Special conditions & stipulations',
+    help: 'Free-form extras: quiet hours, parking, storage, custom pet rules, and anything else you want in the lease.',
   },
   {
     id: 'review',
     title: 'Review',
-    help: 'Check everything before generating the printable lease.',
+    help: 'Check everything before generating the printable lease PDF.',
   },
   {
     id: 'document',
     title: 'Printable lease',
-    help: 'Wet-signature lease document — print and sign in ink. No e-sign integration.',
+    help: 'Wet-signature lease — print and sign in ink. PDF is the record for now; no e-sign yet.',
   },
 ]
+
+/** Steps visible for the current answers (skips conditional steps that do not apply). */
+export function visibleLeaseSteps(answers: LeaseAnswers): LeaseStepDef[] {
+  return LEASE_STEPS.filter((step) => (step.when ? step.when(answers) : true))
+}

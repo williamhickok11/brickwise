@@ -35,6 +35,11 @@ const router = createRouter({
       component: ResidencesView,
     },
     {
+      path: '/residences/lease-builder',
+      name: 'lease-builder-new',
+      component: LeaseBuilderView,
+    },
+    {
       path: '/residences/:id/lease-builder',
       name: 'lease-builder',
       component: LeaseBuilderView,

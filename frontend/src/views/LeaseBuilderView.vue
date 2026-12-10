@@ -3,7 +3,7 @@
     <div class="page-header no-print">
       <div>
         <Button
-          label="Back to residences"
+          label="Back to Residence and Leases"
           icon="pi pi-arrow-left"
           text
           class="back-link"
@@ -22,19 +22,41 @@
     <Message v-if="stepError" severity="warn" class="mb-3 no-print" :closable="true" @close="stepError = null">
       {{ stepError }}
     </Message>
+    <Message
+      v-if="activeLeaseWarning"
+      severity="warn"
+      class="mb-3 no-print"
+      :closable="false"
+    >
+      {{ activeLeaseWarning }}
+    </Message>
 
     <div v-if="loading" class="state-block no-print">
       <ProgressSpinner />
-      <p>Loading resident…</p>
+      <p>Loading lease wizard…</p>
     </div>
 
-    <template v-else-if="residence && currentStep">
+    <template v-else-if="propertyId && currentStep">
+      <Card v-if="currentOccupants.length" class="mb-3 occupants-card no-print">
+        <template #title>Current occupants (read-only)</template>
+        <template #content>
+          <ul class="occupant-list">
+            <li v-for="o in currentOccupants" :key="o.id">
+              <strong>{{ o.name }}</strong>
+              <span class="muted">
+                · Move-in {{ o.start_date }}
+                <template v-if="o.monthly_rent > 0"> · {{ formatMoney(o.monthly_rent) }}/mo</template>
+              </span>
+            </li>
+          </ul>
+        </template>
+      </Card>
+
       <p v-if="currentStep.id !== 'document'" class="step-indicator no-print">
         Step {{ stepIndex + 1 }} of {{ questionStepCount }}
         <span class="step-title-inline">· {{ currentStep.title }}</span>
       </p>
 
-      <!-- Printable document (final step) -->
       <div v-if="currentStep.id === 'document'" class="document-stage">
         <div class="document-toolbar no-print">
           <Button label="Back to review" icon="pi pi-arrow-left" outlined size="large" @click="goPrev" />
@@ -54,24 +76,196 @@
         <template #content>
           <p class="step-help">{{ stepHelp }}</p>
 
-          <!-- TENANT -->
-          <div v-if="currentStep.id === 'tenant'" class="form-stack">
+          <!-- 1. TERM -->
+          <div v-if="currentStep.id === 'term'" class="form-stack">
+            <div class="field-block">
+              <label class="field-label" for="lb-term">Lease term</label>
+              <Select
+                id="lb-term"
+                v-model="answers.termType"
+                :options="termOptions"
+                optionLabel="label"
+                optionValue="value"
+                fluid
+                @update:modelValue="onTermTypeChange"
+              />
+            </div>
             <FloatLabel>
-              <InputText id="lb-tenant" v-model="answers.tenantName" required fluid />
-              <label for="lb-tenant">Tenant name</label>
+              <DatePicker id="lb-start" v-model="startDateModel" dateFormat="yy-mm-dd" showIcon fluid />
+              <label for="lb-start">Lease start date</label>
+            </FloatLabel>
+            <FloatLabel v-if="answers.termType !== 'month-to-month'">
+              <DatePicker id="lb-end" v-model="endDateModel" dateFormat="yy-mm-dd" showIcon fluid />
+              <label for="lb-end">Lease end date</label>
             </FloatLabel>
             <FloatLabel>
-              <Textarea id="lb-occupants" v-model="answers.additionalOccupants" rows="2" fluid autoResize />
-              <label for="lb-occupants">Additional occupants (optional)</label>
+              <InputNumber
+                id="lb-nonrenew"
+                v-model="answers.nonrenewalNoticeDays"
+                :min="1"
+                :max="365"
+                fluid
+              />
+              <label for="lb-nonrenew">
+                {{
+                  answers.termType === 'month-to-month'
+                    ? 'Termination notice (days)'
+                    : 'Nonrenewal notice (days)'
+                }}
+              </label>
             </FloatLabel>
           </div>
 
-          <!-- LANDLORD -->
+          <!-- 2. LANDLORD -->
           <div v-else-if="currentStep.id === 'landlord'" class="form-stack">
             <FloatLabel>
               <InputText id="lb-landlord" v-model="answers.landlordName" required fluid />
-              <label for="lb-landlord">Landlord name</label>
+              <label for="lb-landlord">Landlord / entity name</label>
             </FloatLabel>
+            <p class="muted">Defaults to Bill. Edit to whatever name or entity should appear on the lease.</p>
+          </div>
+
+          <!-- 3. RESIDENTS -->
+          <div v-else-if="currentStep.id === 'residents'" class="form-stack">
+            <div v-if="currentOccupants.length" class="field-block full">
+              <label class="field-label">Pre-fill from current residents</label>
+              <div class="chip-row">
+                <Button
+                  v-for="o in currentOccupants"
+                  :key="o.id"
+                  type="button"
+                  :label="o.name"
+                  :outlined="answers.tenantName !== o.name"
+                  size="small"
+                  @click="selectPrimaryResident(o)"
+                />
+              </div>
+            </div>
+            <FloatLabel>
+              <InputText id="lb-tenant" v-model="answers.tenantName" required fluid />
+              <label for="lb-tenant">Primary tenant (signer)</label>
+            </FloatLabel>
+            <FloatLabel>
+              <Textarea id="lb-occupants" v-model="answers.additionalOccupants" rows="2" fluid autoResize />
+              <label for="lb-occupants">Additional occupants (optional, comma or line separated)</label>
+            </FloatLabel>
+
+            <div class="create-resident full">
+              <p class="field-label">Add a new resident to this property</p>
+              <div class="create-row">
+                <FloatLabel class="grow">
+                  <InputText id="lb-new-res" v-model="newResidentName" fluid />
+                  <label for="lb-new-res">New resident name</label>
+                </FloatLabel>
+                <Button
+                  type="button"
+                  label="Create &amp; use"
+                  icon="pi pi-user-plus"
+                  outlined
+                  :loading="creatingResident"
+                  :disabled="!newResidentName.trim()"
+                  @click="createResidentInline"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- 4. PREMISES -->
+          <div v-else-if="currentStep.id === 'premises'" class="form-stack">
+            <FloatLabel>
+              <InputText id="lb-address" v-model="answers.premisesAddress" required fluid />
+              <label for="lb-address">Premises address</label>
+            </FloatLabel>
+            <FloatLabel>
+              <InputText id="lb-unit" v-model="answers.unitLabel" fluid />
+              <label for="lb-unit">Unit / apt (optional)</label>
+            </FloatLabel>
+            <FloatLabel>
+              <InputNumber
+                id="lb-year"
+                v-model="answers.yearBuilt"
+                :useGrouping="false"
+                :min="1800"
+                :max="2100"
+                fluid
+              />
+              <label for="lb-year">Year built (leave blank if unknown — triggers lead step)</label>
+            </FloatLabel>
+          </div>
+
+          <!-- 5. RENT & DEPOSIT -->
+          <div v-else-if="currentStep.id === 'rentDeposit'" class="form-stack">
+            <FloatLabel>
+              <InputNumber
+                id="lb-rent"
+                v-model="answers.monthlyRent"
+                mode="currency"
+                currency="USD"
+                locale="en-US"
+                :min="0"
+                fluid
+              />
+              <label for="lb-rent">Monthly rent</label>
+            </FloatLabel>
+            <FloatLabel>
+              <InputNumber id="lb-due" v-model="answers.rentDueDay" :min="1" :max="28" fluid />
+              <label for="lb-due">Rent due day of month</label>
+            </FloatLabel>
+            <FloatLabel>
+              <InputNumber
+                id="lb-increase"
+                v-model="answers.rentIncreaseNoticeDays"
+                :min="1"
+                :max="365"
+                fluid
+              />
+              <label for="lb-increase">Rent-increase notice (days)</label>
+            </FloatLabel>
+            <FloatLabel>
+              <InputNumber
+                id="lb-grace"
+                v-model="answers.lateFeeGraceDays"
+                :min="5"
+                :max="30"
+                fluid
+              />
+              <label for="lb-grace">Late-fee grace period (days, min 5)</label>
+            </FloatLabel>
+            <FloatLabel>
+              <InputNumber
+                id="lb-late-pct"
+                v-model="answers.lateFeePercentOfPastDue"
+                :min="0"
+                :max="10"
+                :maxFractionDigits="2"
+                suffix="%"
+                fluid
+              />
+              <label for="lb-late-pct">Late fee (% of rent past due, max 10)</label>
+            </FloatLabel>
+            <div class="checkbox-row full">
+              <Checkbox v-model="answers.chargesDeposit" inputId="lb-dep-yes" binary />
+              <label for="lb-dep-yes">Charge a security deposit</label>
+            </div>
+            <FloatLabel v-if="answers.chargesDeposit">
+              <InputNumber
+                id="lb-dep-amt"
+                v-model="answers.depositAmount"
+                mode="currency"
+                currency="USD"
+                locale="en-US"
+                :min="0"
+                fluid
+              />
+              <label for="lb-dep-amt">Deposit amount</label>
+            </FloatLabel>
+            <p class="muted full">
+              Deposit bank / institution location is collected on the Disclosures step (URLTA).
+            </p>
+          </div>
+
+          <!-- 6. DISCLOSURES -->
+          <div v-else-if="currentStep.id === 'disclosures'" class="form-stack">
             <FloatLabel>
               <InputText id="lb-manager" v-model="answers.managerName" required fluid />
               <label for="lb-manager">Managing agent name</label>
@@ -99,140 +293,77 @@
               icon="pi pi-copy"
               text
               size="small"
-              class="align-start"
+              class="align-start full"
               @click="copyLandlordToContacts"
             />
-          </div>
-
-          <!-- PREMISES -->
-          <div v-else-if="currentStep.id === 'premises'" class="form-stack">
-            <FloatLabel>
-              <InputText id="lb-address" v-model="answers.premisesAddress" required fluid />
-              <label for="lb-address">Premises address</label>
+            <FloatLabel v-if="answers.chargesDeposit">
+              <InputText id="lb-dep-bank" v-model="answers.depositBankLocation" required fluid />
+              <label for="lb-dep-bank">Deposit bank / institution name &amp; city</label>
             </FloatLabel>
-            <FloatLabel>
-              <InputText id="lb-unit" v-model="answers.unitLabel" fluid />
-              <label for="lb-unit">Unit / apt (optional)</label>
-            </FloatLabel>
-            <FloatLabel>
-              <InputNumber
-                id="lb-year"
-                v-model="answers.yearBuilt"
-                :useGrouping="false"
-                :min="1800"
-                :max="2100"
-                fluid
+            <div class="checkbox-row full">
+              <Checkbox
+                v-model="answers.acknowledgeNoLandlordContentsInsurance"
+                inputId="lb-ins"
+                binary
               />
-              <label for="lb-year">Year built (optional; for lead disclosure)</label>
-            </FloatLabel>
-          </div>
-
-          <!-- TERM -->
-          <div v-else-if="currentStep.id === 'term'" class="form-stack">
-            <FloatLabel>
-              <DatePicker id="lb-start" v-model="startDateModel" dateFormat="yy-mm-dd" showIcon fluid />
-              <label for="lb-start">Lease start date</label>
-            </FloatLabel>
-            <FloatLabel>
-              <DatePicker id="lb-end" v-model="endDateModel" dateFormat="yy-mm-dd" showIcon fluid />
-              <label for="lb-end">Lease end date</label>
-            </FloatLabel>
-            <FloatLabel>
-              <InputNumber
-                id="lb-nonrenew"
-                v-model="answers.nonrenewalNoticeDays"
-                :min="1"
-                :max="365"
-                fluid
-              />
-              <label for="lb-nonrenew">Nonrenewal notice (days)</label>
-            </FloatLabel>
-          </div>
-
-          <!-- RENT -->
-          <div v-else-if="currentStep.id === 'rent'" class="form-stack">
-            <FloatLabel>
-              <InputNumber
-                id="lb-rent"
-                v-model="answers.monthlyRent"
-                mode="currency"
-                currency="USD"
-                locale="en-US"
-                :min="0"
-                fluid
-              />
-              <label for="lb-rent">Monthly rent</label>
-            </FloatLabel>
-            <FloatLabel>
-              <InputNumber id="lb-due" v-model="answers.rentDueDay" :min="1" :max="28" fluid />
-              <label for="lb-due">Rent due day of month</label>
-            </FloatLabel>
-            <FloatLabel>
-              <InputNumber
-                id="lb-increase"
-                v-model="answers.rentIncreaseNoticeDays"
-                :min="1"
-                :max="365"
-                fluid
-              />
-              <label for="lb-increase">Rent-increase notice (days)</label>
-            </FloatLabel>
-          </div>
-
-          <!-- DEPOSIT -->
-          <div v-else-if="currentStep.id === 'deposit'" class="form-stack">
-            <div class="checkbox-row">
-              <Checkbox v-model="answers.chargesDeposit" inputId="lb-dep-yes" binary />
-              <label for="lb-dep-yes">Charge a security deposit</label>
+              <label for="lb-ins">
+                Include written notice that landlord does not insure tenant’s personal property
+              </label>
             </div>
-            <template v-if="answers.chargesDeposit">
-              <FloatLabel>
-                <InputNumber
-                  id="lb-dep-amt"
-                  v-model="answers.depositAmount"
-                  mode="currency"
-                  currency="USD"
-                  locale="en-US"
-                  :min="0"
-                  fluid
-                />
-                <label for="lb-dep-amt">Deposit amount</label>
-              </FloatLabel>
-              <FloatLabel>
-                <InputText id="lb-dep-bank" v-model="answers.depositBankLocation" required fluid />
-                <label for="lb-dep-bank">Bank / institution name &amp; city</label>
-              </FloatLabel>
-            </template>
-          </div>
-
-          <!-- LATE FEES -->
-          <div v-else-if="currentStep.id === 'lateFees'" class="form-stack">
-            <FloatLabel>
-              <InputNumber
-                id="lb-grace"
-                v-model="answers.lateFeeGraceDays"
-                :min="5"
-                :max="30"
+            <div class="checkbox-row full">
+              <Checkbox v-model="answers.requireRentersInsurance" inputId="lb-ri" binary />
+              <label for="lb-ri">Require tenant to carry renters insurance</label>
+            </div>
+            <FloatLabel class="full">
+              <Textarea
+                id="lb-repair"
+                v-model="answers.repairRequestProcedure"
+                rows="3"
                 fluid
+                autoResize
               />
-              <label for="lb-grace">Grace period (days, min 5)</label>
+              <label for="lb-repair">Repair / maintenance request procedure</label>
             </FloatLabel>
             <FloatLabel>
               <InputNumber
-                id="lb-late-pct"
-                v-model="answers.lateFeePercentOfPastDue"
+                id="lb-entry"
+                v-model="answers.entryNoticeHours"
                 :min="0"
-                :max="10"
-                :maxFractionDigits="2"
-                suffix="%"
+                :max="168"
                 fluid
               />
-              <label for="lb-late-pct">Late fee (% of rent past due, max 10)</label>
+              <label for="lb-entry">Ordinary entry notice (hours)</label>
             </FloatLabel>
+            <div class="checkbox-row full">
+              <Checkbox v-model="answers.allowEndOfTermShowings" inputId="lb-show" binary />
+              <label for="lb-show">Allow showings in final 30 days (≥24h notice)</label>
+            </div>
+            <div class="checkbox-row full">
+              <Checkbox v-model="answers.includeNonpaymentNoticeWaiver" inputId="lb-waiver" binary />
+              <label for="lb-waiver">
+                Include optional bold nonpayment-notice waiver (12-pt; does not shorten late-fee grace)
+              </label>
+            </div>
           </div>
 
-          <!-- UTILITIES -->
-          <div v-else-if="currentStep.id === 'utilities'" class="form-stack util-grid">
+          <!-- CONDITIONAL LEAD -->
+          <div v-else-if="currentStep.id === 'lead'" class="form-stack">
+            <Message severity="info" :closable="false" class="full">
+              Year built is
+              {{ answers.yearBuilt === null ? 'unknown' : answers.yearBuilt }} — federal lead-based
+              paint disclosure applies before the tenant becomes obligated.
+            </Message>
+            <div class="checkbox-row full">
+              <Checkbox v-model="answers.includeLeadDisclosure" inputId="lb-lead" binary />
+              <label for="lb-lead">
+                Include lead-based paint disclosure language and acknowledge EPA pamphlet will be
+                provided
+              </label>
+            </div>
+          </div>
+
+          <!-- 7. HOUSE RULES -->
+          <div v-else-if="currentStep.id === 'houseRules'" class="form-stack util-grid">
             <div v-for="u in utilityFields" :key="u.key" class="util-row">
               <label :for="`lb-util-${u.key}`">{{ u.label }}</label>
               <Select
@@ -244,16 +375,12 @@
                 fluid
               />
             </div>
-          </div>
-
-          <!-- PETS / SMOKING -->
-          <div v-else-if="currentStep.id === 'petsSmoking'" class="form-stack">
-            <div class="checkbox-row">
+            <div class="checkbox-row full">
               <Checkbox v-model="answers.petsAllowed" inputId="lb-pets" binary />
               <label for="lb-pets">Pets allowed</label>
             </div>
             <template v-if="answers.petsAllowed">
-              <FloatLabel>
+              <FloatLabel class="full">
                 <Textarea id="lb-pets-desc" v-model="answers.petsDescription" rows="2" fluid autoResize />
                 <label for="lb-pets-desc">Pet details (type, number, weight)</label>
               </FloatLabel>
@@ -270,73 +397,35 @@
                 <label for="lb-pet-fee">Pet fee / deposit (optional)</label>
               </FloatLabel>
             </template>
-            <div class="checkbox-row">
+            <div class="checkbox-row full">
               <Checkbox v-model="answers.smokingAllowed" inputId="lb-smoke" binary />
               <label for="lb-smoke">Smoking allowed</label>
             </div>
-            <FloatLabel v-if="answers.smokingAllowed">
+            <FloatLabel v-if="answers.smokingAllowed" class="full">
               <InputText id="lb-smoke-notes" v-model="answers.smokingNotes" fluid />
               <label for="lb-smoke-notes">Smoking notes (optional)</label>
             </FloatLabel>
           </div>
 
-          <!-- INSURANCE / MAINTENANCE -->
-          <div v-else-if="currentStep.id === 'insuranceMaintenance'" class="form-stack">
-            <div class="checkbox-row">
-              <Checkbox
-                v-model="answers.acknowledgeNoLandlordContentsInsurance"
-                inputId="lb-ins"
-                binary
-              />
-              <label for="lb-ins">
-                Include written notice that landlord does not insure tenant’s personal property
-              </label>
-            </div>
-            <div class="checkbox-row">
-              <Checkbox v-model="answers.requireRentersInsurance" inputId="lb-ri" binary />
-              <label for="lb-ri">Require tenant to carry renters insurance</label>
-            </div>
-            <FloatLabel>
+          <!-- 8. STIPULATIONS -->
+          <div v-else-if="currentStep.id === 'stipulations'" class="form-stack">
+            <FloatLabel class="full">
               <Textarea
-                id="lb-repair"
-                v-model="answers.repairRequestProcedure"
-                rows="3"
+                id="lb-stip"
+                v-model="answers.specialConditions"
+                rows="8"
                 fluid
                 autoResize
               />
-              <label for="lb-repair">Repair / maintenance request procedure</label>
+              <label for="lb-stip">Special conditions &amp; stipulations (optional)</label>
             </FloatLabel>
+            <p class="muted full">
+              Examples: quiet hours, parking assignments, storage rules, guest limits. Avoid language
+              that waives URLTA rights.
+            </p>
           </div>
 
-          <!-- ENTRY / NOTICES -->
-          <div v-else-if="currentStep.id === 'entryNotices'" class="form-stack">
-            <FloatLabel>
-              <InputNumber
-                id="lb-entry"
-                v-model="answers.entryNoticeHours"
-                :min="0"
-                :max="168"
-                fluid
-              />
-              <label for="lb-entry">Ordinary entry notice (hours)</label>
-            </FloatLabel>
-            <div class="checkbox-row">
-              <Checkbox v-model="answers.allowEndOfTermShowings" inputId="lb-show" binary />
-              <label for="lb-show">Allow showings in final 30 days (≥24h notice)</label>
-            </div>
-            <div class="checkbox-row">
-              <Checkbox v-model="answers.includeNonpaymentNoticeWaiver" inputId="lb-waiver" binary />
-              <label for="lb-waiver">
-                Include optional bold nonpayment-notice waiver (12-pt; does not shorten late-fee grace)
-              </label>
-            </div>
-            <div class="checkbox-row">
-              <Checkbox v-model="answers.includeLeadDisclosure" inputId="lb-lead" binary />
-              <label for="lb-lead">Include lead-based paint disclosure language (pre-1978)</label>
-            </div>
-          </div>
-
-          <!-- REVIEW -->
+          <!-- 9. REVIEW -->
           <div v-else-if="currentStep.id === 'review'" class="review-stack">
             <div v-for="block in reviewBlocks" :key="block.title" class="review-block">
               <h3>{{ block.title }}</h3>
@@ -345,8 +434,8 @@
               </ul>
             </div>
             <p class="step-help">
-              Generating the lease creates a printable document for wet-ink signature only — no DocuSign
-              or e-sign.
+              Generating the lease creates a printable document for wet-ink signature only. The PDF is
+              the record for now — no structured lease row and no DocuSign yet.
             </p>
           </div>
 
@@ -389,18 +478,22 @@ import Message from 'primevue/message'
 import ProgressSpinner from 'primevue/progressspinner'
 import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
-import { propertyApi, residenceApi } from '@/api/client'
+import { documentApi, propertyApi, residenceApi } from '@/api/client'
 import { buildPrintableLeaseHtml } from '@/lease/buildPrintableLease'
 import { getStatePack } from '@/lease/packs'
-import { emptyLeaseAnswers } from '@/lease/packs/tennessee'
-import { LEASE_STEPS } from '@/lease/steps'
-import type { LeaseAnswers, UtilityPayer } from '@/lease/types'
+import { applyTermTypeDefaults, emptyLeaseAnswers } from '@/lease/packs/tennessee'
+import { visibleLeaseSteps } from '@/lease/steps'
+import {
+  LEASE_TERM_OPTIONS,
+  type LeaseAnswers,
+  type LeaseTermType,
+  type UtilityPayer,
+} from '@/lease/types'
 import type { Residence } from '@/types/residence'
 
 const route = useRoute()
 const router = useRouter()
 
-/** Active jurisdiction pack — swap id later for other state packs. */
 const pack = getStatePack('TN')
 const answers = reactive<LeaseAnswers>(emptyLeaseAnswers(pack))
 
@@ -408,12 +501,19 @@ const stepIndex = ref(0)
 const loading = ref(true)
 const loadError = ref<string | null>(null)
 const stepError = ref<string | null>(null)
-const residence = ref<Residence | null>(null)
+const activeLeaseWarning = ref<string | null>(null)
+const propertyId = ref<number | null>(null)
+const seedResidenceId = ref<number | null>(null)
+const currentOccupants = ref<Residence[]>([])
 const printFrame = ref<HTMLIFrameElement | null>(null)
+const newResidentName = ref('')
+const creatingResident = ref(false)
 
-const questionStepCount = LEASE_STEPS.filter((s) => s.id !== 'document').length
+const termOptions = LEASE_TERM_OPTIONS
 
-const currentStep = computed(() => LEASE_STEPS[stepIndex.value] ?? null)
+const steps = computed(() => visibleLeaseSteps(answers))
+const questionStepCount = computed(() => steps.value.filter((s) => s.id !== 'document').length)
+const currentStep = computed(() => steps.value[stepIndex.value] ?? null)
 
 const stepHelp = computed(() => {
   const step = currentStep.value
@@ -447,6 +547,7 @@ const startDateModel = computed({
   get: () => (answers.startDate ? parseDate(answers.startDate) : null),
   set: (val: Date | null) => {
     answers.startDate = val ? toISO(val) : ''
+    applyTermTypeDefaults(answers)
   },
 })
 
@@ -466,25 +567,34 @@ watch(
   },
 )
 
+/** If lead step appears/disappears, keep index on a valid step. */
+watch(steps, (next, prev) => {
+  if (!prev || next.length === prev.length) return
+  const id = prev[stepIndex.value]?.id
+  if (!id) return
+  const idx = next.findIndex((s) => s.id === id)
+  stepIndex.value = idx >= 0 ? idx : Math.min(stepIndex.value, next.length - 1)
+})
+
 const reviewBlocks = computed(() => [
   {
-    title: 'Parties',
+    title: 'Term & parties',
     lines: [
+      `Term: ${termLabel(answers.termType)}`,
+      `Dates: ${answers.startDate || '—'}${
+        answers.termType === 'month-to-month' ? ' (month-to-month)' : ` → ${answers.endDate || '—'}`
+      }`,
+      `Notice: ${answers.nonrenewalNoticeDays} days`,
+      `Landlord: ${answers.landlordName || '—'}`,
       `Tenant: ${answers.tenantName || '—'}`,
       `Additional occupants: ${answers.additionalOccupants || 'None'}`,
-      `Landlord: ${answers.landlordName || '—'}`,
-      `Manager: ${answers.managerName || '—'} (${answers.managerAddress || '—'})`,
-      `Service agent: ${answers.serviceAgentName || '—'} (${answers.serviceAgentAddress || '—'})`,
-      `Maintenance: ${answers.maintenanceContact || '—'}`,
     ],
   },
   {
-    title: 'Premises & term',
+    title: 'Premises',
     lines: [
       `Address: ${answers.premisesAddress || '—'}${answers.unitLabel ? `, Unit ${answers.unitLabel}` : ''}`,
       `Year built: ${answers.yearBuilt ?? 'Unknown'}`,
-      `Term: ${answers.startDate || '—'} → ${answers.endDate || '—'}`,
-      `Nonrenewal notice: ${answers.nonrenewalNoticeDays} days`,
     ],
   },
   {
@@ -493,52 +603,166 @@ const reviewBlocks = computed(() => [
       `Rent: ${formatMoney(answers.monthlyRent)} due day ${answers.rentDueDay}`,
       `Rent-increase notice: ${answers.rentIncreaseNoticeDays} days`,
       answers.chargesDeposit
-        ? `Deposit: ${formatMoney(answers.depositAmount)} at ${answers.depositBankLocation || '—'}`
+        ? `Deposit: ${formatMoney(answers.depositAmount)} at ${answers.depositBankLocation || '(bank on disclosures)'}`
         : 'Deposit: none',
       `Late fee: ${answers.lateFeePercentOfPastDue}% after ${answers.lateFeeGraceDays}-day grace`,
     ],
   },
   {
-    title: 'House rules & notices',
+    title: 'Disclosures & rules',
     lines: [
+      `Manager: ${answers.managerName || '—'}`,
+      `Maintenance: ${answers.maintenanceContact || '—'}`,
+      `Insurance notice: ${answers.acknowledgeNoLandlordContentsInsurance ? 'Yes' : 'Missing'}`,
+      `Lead disclosure: ${answers.includeLeadDisclosure ? 'Yes' : 'No'}`,
       `Pets: ${answers.petsAllowed ? answers.petsDescription || 'Allowed' : 'Not allowed'}`,
       `Smoking: ${answers.smokingAllowed ? 'Allowed' : 'Not allowed'}`,
-      `Renters insurance required: ${answers.requireRentersInsurance ? 'Yes' : 'No'}`,
-      `End-of-term showings: ${answers.allowEndOfTermShowings ? 'Yes' : 'No'}`,
-      `Nonpayment notice waiver: ${answers.includeNonpaymentNoticeWaiver ? 'Yes' : 'No'}`,
-      `Lead disclosure: ${answers.includeLeadDisclosure ? 'Yes' : 'No'}`,
+      `Special conditions: ${answers.specialConditions.trim() ? 'Included' : 'None'}`,
     ],
   },
 ])
 
 onMounted(async () => {
-  const id = Number(route.params.id)
-  if (!Number.isFinite(id) || id <= 0) {
-    loadError.value = 'Invalid residence id.'
-    loading.value = false
-    return
-  }
-
   try {
-    const r = await residenceApi.get(id)
-    residence.value = r
-    answers.tenantName = r.name?.trim() ?? ''
-    answers.monthlyRent = r.monthly_rent ?? 0
-    if (r.start_date) answers.startDate = r.start_date
-    if (r.end_date) answers.endDate = r.end_date
+    const fromParam = Number(route.params.id)
+    const fromQueryResidence = Number(route.query.residenceId)
+    const fromQueryProperty = Number(route.query.propertyId)
+
+    let residence: Residence | null = null
+    if (Number.isFinite(fromParam) && fromParam > 0) {
+      residence = await residenceApi.get(fromParam)
+      seedResidenceId.value = residence.id
+      propertyId.value = residence.property_id
+    } else if (Number.isFinite(fromQueryResidence) && fromQueryResidence > 0) {
+      residence = await residenceApi.get(fromQueryResidence)
+      seedResidenceId.value = residence.id
+      propertyId.value = residence.property_id
+    } else if (Number.isFinite(fromQueryProperty) && fromQueryProperty > 0) {
+      propertyId.value = fromQueryProperty
+    } else {
+      loadError.value = 'Open the wizard from a property or resident on Residence and Leases.'
+      return
+    }
+
+    const pid = propertyId.value!
+    currentOccupants.value = await residenceApi.list({ property_id: pid, is_active: true })
 
     try {
-      const property = await propertyApi.get(r.property_id)
-      answers.premisesAddress = property.address?.trim() ?? property.name ?? ''
+      const property = await propertyApi.get(pid)
+      answers.premisesAddress = property.address?.trim() || property.name || ''
     } catch {
-      // Property prefills are optional if fetch fails.
+      // optional
     }
+
+    if (residence) {
+      applyResidencePrefill(residence)
+    } else if (currentOccupants.value.length === 1) {
+      applyResidencePrefill(currentOccupants.value[0])
+      seedResidenceId.value = currentOccupants.value[0].id
+    }
+
+    if (!answers.startDate) {
+      answers.startDate = todayISO()
+      applyTermTypeDefaults(answers)
+    }
+
+    await evaluateActiveLeaseGuard(propertyId.value!, seedResidenceId.value)
   } catch (err) {
-    loadError.value = err instanceof Error ? err.message : 'Failed to load resident'
+    loadError.value = err instanceof Error ? err.message : 'Failed to load lease wizard'
   } finally {
     loading.value = false
   }
 })
+
+async function evaluateActiveLeaseGuard(_propertyId: number, forResidenceId: number | null) {
+  const others = currentOccupants.value.filter((r) => r.id !== forResidenceId)
+  if (others.length === 0) {
+    activeLeaseWarning.value = null
+    return
+  }
+  const withDocs: string[] = []
+  await Promise.all(
+    others.map(async (r) => {
+      try {
+        await documentApi.get(r.id)
+        withDocs.push(r.name)
+      } catch {
+        // no PDF
+      }
+    }),
+  )
+  if (withDocs.length > 0) {
+    activeLeaseWarning.value = `This property already has an active lease PDF on file for: ${withDocs.join(
+      ', ',
+    )}. Creating another lease may overlap an existing tenancy — continue only if intentional.`
+  } else if (others.length > 0 && forResidenceId == null) {
+    activeLeaseWarning.value = `This property already has current occupants (${others
+      .map((o) => o.name)
+      .join(', ')}). Confirm you are not stacking a second mid-term lease.`
+  } else {
+    activeLeaseWarning.value = null
+  }
+}
+
+function applyResidencePrefill(r: Residence) {
+  answers.tenantName = r.name?.trim() ?? ''
+  answers.monthlyRent = r.monthly_rent ?? 0
+  if (r.start_date) {
+    answers.startDate = r.start_date
+    applyTermTypeDefaults(answers)
+  }
+  const others = currentOccupants.value
+    .filter((o) => o.id !== r.id)
+    .map((o) => o.name)
+    .filter(Boolean)
+  if (others.length) answers.additionalOccupants = others.join(', ')
+}
+
+function selectPrimaryResident(r: Residence) {
+  seedResidenceId.value = r.id
+  applyResidencePrefill(r)
+  void evaluateActiveLeaseGuard(propertyId.value!, r.id)
+}
+
+async function createResidentInline() {
+  if (!propertyId.value || !newResidentName.value.trim()) return
+  creatingResident.value = true
+  try {
+    const created = await residenceApi.create({
+      property_id: propertyId.value,
+      name: newResidentName.value.trim(),
+      phone: '',
+      email: '',
+      start_date: answers.startDate || todayISO(),
+      is_active: true,
+      is_minor: false,
+      monthly_rent: answers.monthlyRent || 0,
+    })
+    currentOccupants.value = await residenceApi.list({
+      property_id: propertyId.value,
+      is_active: true,
+    })
+    selectPrimaryResident(created)
+    newResidentName.value = ''
+  } catch (err) {
+    stepError.value = err instanceof Error ? err.message : 'Could not create resident'
+  } finally {
+    creatingResident.value = false
+  }
+}
+
+function onTermTypeChange(value: LeaseTermType) {
+  answers.termType = value
+  applyTermTypeDefaults(answers)
+}
+
+function termLabel(t: LeaseTermType): string {
+  return LEASE_TERM_OPTIONS.find((o) => o.value === t)?.label ?? t
+}
+
+function todayISO(): string {
+  return toISO(new Date())
+}
 
 function parseDate(iso: string): Date {
   const [y, m, d] = iso.split('-').map(Number)
@@ -568,7 +792,9 @@ function copyLandlordToContacts() {
 }
 
 function goBackToResidences() {
-  router.push({ name: 'residences' })
+  const query: Record<string, string> = {}
+  if (propertyId.value) query.propertyId = String(propertyId.value)
+  router.push({ name: 'residences', query })
 }
 
 function goPrev() {
@@ -589,7 +815,7 @@ function goNext() {
   }
 
   stepError.value = null
-  if (stepIndex.value < LEASE_STEPS.length - 1) {
+  if (stepIndex.value < steps.value.length - 1) {
     stepIndex.value += 1
   }
 }
@@ -602,7 +828,6 @@ function printLease() {
     win.print()
     return
   }
-  // Fallback: open a blob window
   const blob = new Blob([printableHtml.value], { type: 'text/html' })
   const url = URL.createObjectURL(blob)
   const popup = window.open(url, '_blank')
@@ -632,8 +857,16 @@ function printLease() {
   font-weight: 600;
 }
 
-.builder-card {
+.builder-card,
+.occupants-card {
   width: 100%;
+}
+
+.occupant-list {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: 0.35rem;
 }
 
 .form-stack,
@@ -643,9 +876,14 @@ function printLease() {
   margin-bottom: 1.25rem;
 }
 
-.step-help {
-  margin: 0 0 1.25rem;
+.step-help,
+.muted {
+  margin: 0;
   color: var(--text-secondary);
+}
+
+.step-help {
+  margin-bottom: 1.25rem;
 }
 
 .step-actions {
@@ -666,6 +904,40 @@ function printLease() {
 
 .align-start {
   justify-self: start;
+}
+
+.field-block,
+.full {
+  grid-column: 1 / -1;
+}
+
+.field-label {
+  display: block;
+  font-weight: 600;
+  font-size: 0.9rem;
+  margin-bottom: 0.35rem;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.create-resident {
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--p-surface-200);
+}
+
+.create-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.create-row .grow {
+  flex: 1 1 12rem;
 }
 
 .util-grid {
@@ -723,6 +995,10 @@ function printLease() {
   .form-stack > .checkbox-row,
   .form-stack > .step-help,
   .form-stack > .align-start,
+  .form-stack > .muted,
+  .form-stack > .full,
+  .form-stack > .field-block,
+  .form-stack > .create-resident,
   .util-grid,
   .review-stack {
     grid-column: 1 / -1;

@@ -2,68 +2,71 @@
 
 export type UtilityPayer = 'tenant' | 'landlord' | 'included' | 'n/a'
 
+/** Fixed-length and periodic options for the term dropdown (asked first). */
+export type LeaseTermType = 'month-to-month' | '3' | '6' | '12' | '24'
+
 export interface LeaseAnswers {
   /** ISO state pack id, e.g. "TN" — content packs plug in here for future states. */
   statePackId: string
 
-  // Parties
+  // Term (step 1)
+  termType: LeaseTermType
+  startDate: string
+  endDate: string
+  nonrenewalNoticeDays: number
+
+  // Landlord entity (step 2) — default display name "Bill", never hard-coded in templates
+  landlordName: string
+
+  // Residents (step 3)
   tenantName: string
   additionalOccupants: string
-  landlordName: string
+
+  // Premises (step 4)
+  premisesAddress: string
+  unitLabel: string
+  yearBuilt: number | null
+
+  // Rent + deposit + late fees (step 5)
+  monthlyRent: number
+  rentDueDay: number
+  rentIncreaseNoticeDays: number
+  chargesDeposit: boolean
+  depositAmount: number
+  lateFeeGraceDays: number
+  lateFeePercentOfPastDue: number
+
+  // Disclosures (step 6) — URLTA contacts, insurance, deposit bank, entry/waiver
   managerName: string
   managerAddress: string
   serviceAgentName: string
   serviceAgentAddress: string
   maintenanceContact: string
-
-  // Premises
-  premisesAddress: string
-  unitLabel: string
-  yearBuilt: number | null
-
-  // Term
-  startDate: string
-  endDate: string
-  nonrenewalNoticeDays: number
-
-  // Rent
-  monthlyRent: number
-  rentDueDay: number
-  rentIncreaseNoticeDays: number
-
-  // Deposit
-  chargesDeposit: boolean
-  depositAmount: number
   depositBankLocation: string
+  acknowledgeNoLandlordContentsInsurance: boolean
+  requireRentersInsurance: boolean
+  repairRequestProcedure: string
+  entryNoticeHours: number
+  allowEndOfTermShowings: boolean
+  includeNonpaymentNoticeWaiver: boolean
 
-  // Late fees
-  lateFeeGraceDays: number
-  lateFeePercentOfPastDue: number
+  // Conditional lead step
+  includeLeadDisclosure: boolean
 
-  // Utilities
+  // House rules (step 7)
   utilityElectric: UtilityPayer
   utilityGas: UtilityPayer
   utilityWater: UtilityPayer
   utilityTrash: UtilityPayer
   utilityInternet: UtilityPayer
-
-  // Pets / smoking
   petsAllowed: boolean
   petsDescription: string
   petFee: number
   smokingAllowed: boolean
   smokingNotes: string
 
-  // Insurance / maintenance
-  acknowledgeNoLandlordContentsInsurance: boolean
-  requireRentersInsurance: boolean
-  repairRequestProcedure: string
-
-  // Entry / notices
-  entryNoticeHours: number
-  allowEndOfTermShowings: boolean
-  includeNonpaymentNoticeWaiver: boolean
-  includeLeadDisclosure: boolean
+  // Special conditions (step 8)
+  specialConditions: string
 }
 
 export interface LeaseClauseSection {
@@ -72,17 +75,15 @@ export interface LeaseClauseSection {
 }
 
 export type LeaseStepId =
-  | 'tenant'
-  | 'landlord'
-  | 'premises'
   | 'term'
-  | 'rent'
-  | 'deposit'
-  | 'lateFees'
-  | 'utilities'
-  | 'petsSmoking'
-  | 'insuranceMaintenance'
-  | 'entryNotices'
+  | 'landlord'
+  | 'residents'
+  | 'premises'
+  | 'rentDeposit'
+  | 'disclosures'
+  | 'lead'
+  | 'houseRules'
+  | 'stipulations'
   | 'review'
   | 'document'
 
@@ -91,4 +92,17 @@ export interface LeaseStepDef {
   title: string
   /** Short help under the title; packs may override via hints. */
   help: string
+  /**
+   * When set, the step is only shown if this returns true for the current answers.
+   * Used for lead disclosure (pre-1978 / unknown year).
+   */
+  when?: (answers: LeaseAnswers) => boolean
 }
+
+export const LEASE_TERM_OPTIONS: { label: string; value: LeaseTermType }[] = [
+  { label: 'Month-to-month', value: 'month-to-month' },
+  { label: '3 months', value: '3' },
+  { label: '6 months', value: '6' },
+  { label: '12 months', value: '12' },
+  { label: '24 months', value: '24' },
+]

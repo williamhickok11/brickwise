@@ -23,7 +23,7 @@
 const navItems = [
   { to: '/dashboard', label: 'Dashboard', icon: 'pi-chart-bar' },
   { to: '/properties', label: 'Properties', icon: 'pi-building' },
-  { to: '/residences', label: 'Residences', icon: 'pi-home' },
+  { to: '/residences', label: 'Residence and Leases', icon: 'pi-home' },
   { to: '/reps', label: 'REPS', icon: 'pi-clock' },
   { to: '/settings/quickbooks', label: 'QuickBooks', icon: 'pi-wallet' },
 ] as const
