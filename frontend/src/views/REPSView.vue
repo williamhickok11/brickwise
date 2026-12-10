@@ -24,14 +24,21 @@
       </TabList>
       <TabPanels>
         <TabPanel value="0">
-          <Card class="mb-3">
-            <template #content>
-              <div class="summary-row">
-                <span class="summary-label">Total hours ({{ currentYear }})</span>
-                <span class="summary-value">{{ currentYearTotal.toFixed(2) }}</span>
-              </div>
-            </template>
-          </Card>
+          <!-- Selection summary: reacts to every active filter -->
+          <div class="summary-strip mb-3" aria-live="polite">
+            <div class="summary-stat">
+              <span class="stat-label">Entries</span>
+              <span class="stat-value">{{ filteredEntryCount }}</span>
+            </div>
+            <div class="summary-stat">
+              <span class="stat-label">Total hours</span>
+              <span class="stat-value">{{ filteredTotalHours.toFixed(2) }}</span>
+            </div>
+            <div class="summary-stat">
+              <span class="stat-label">Total mileage</span>
+              <span class="stat-value">{{ filteredTotalMileage.toFixed(1) }}</span>
+            </div>
+          </div>
 
           <div class="filters-grid mb-3">
             <Select
@@ -67,6 +74,33 @@
               @update:modelValue="applyFilters"
             />
           </div>
+
+          <!-- Tax-year view: year selector + full-year cumulative pinned above the table -->
+          <Card class="mb-3 tax-year-card">
+            <template #content>
+              <div class="tax-year-row">
+                <div class="year-picker">
+                  <label for="tax-year" class="year-label">Tax year</label>
+                  <Select
+                    id="tax-year"
+                    v-model="selectedYear"
+                    :options="yearOptions"
+                    optionLabel="label"
+                    optionValue="value"
+                    fluid
+                    @change="onYearChange"
+                  />
+                </div>
+                <div class="tax-year-total">
+                  <span class="summary-label">{{ selectedYear }} cumulative hours</span>
+                  <span class="summary-value">{{ taxYearTotalHours.toFixed(2) }}</span>
+                </div>
+              </div>
+              <p class="tax-year-hint">
+                Full-year total for {{ selectedYear }} (property &amp; category filters apply; date range does not).
+              </p>
+            </template>
+          </Card>
 
           <Message v-if="store.error" severity="error" class="mb-3" :closable="false">
             {{ store.error }}
@@ -115,6 +149,11 @@
                 <Tag :value="`${data.hours}h`" />
               </template>
             </Column>
+            <Column field="mileage" header="Miles" style="min-width: 4rem">
+              <template #body="{ data }">
+                {{ (data.mileage || 0).toFixed(1) }}
+              </template>
+            </Column>
             <Column field="description" header="Description" style="min-width: 12rem" />
             <Column header="" style="width: 4rem">
               <template #body="{ data }">
@@ -161,7 +200,10 @@
       header="Export time entries"
       :style="{ width: 'min(100%, 28rem)' }"
     >
-      <p class="export-text">Export filtered entries to CSV for tax filing.</p>
+      <p class="export-text">
+        Export the {{ filteredEntryCount }} filtered entries on screen to CSV.
+        Cumulative hours are calculated at export time from these rows.
+      </p>
       <div class="dialog-actions">
         <Button label="Export CSV" icon="pi pi-download" size="large" @click="handleExport" />
         <Button
@@ -204,7 +246,10 @@ import type {
   TimeEntry,
   CreateTimeEntryRequest,
   UpdateTimeEntryRequest,
+  TimeEntryFilter,
 } from '@/types/time_entry'
+
+const DEFAULT_TAX_YEAR = 2026
 
 const route = useRoute()
 const router = useRouter()
@@ -219,13 +264,29 @@ const showExportModal = ref(false)
 const editingEntry = ref<TimeEntry | null>(null)
 const selectedPropertyId = ref<number | null | 'all'>('all')
 const selectedCategory = ref<string>('')
-const startDate = ref<string>('')
-const endDate = ref<string>('')
+const selectedYear = ref(DEFAULT_TAX_YEAR)
+const startDate = ref(`${DEFAULT_TAX_YEAR}-01-01`)
+const endDate = ref(`${DEFAULT_TAX_YEAR}-12-31`)
 
 const entries = computed(() => store.entries)
 const properties = computed(() => propertyStore.properties)
-const currentYearTotal = computed(() => store.currentYearTotal)
-const currentYear = computed(() => new Date().getFullYear())
+const filteredTotalHours = computed(() => store.filteredTotalHours)
+const filteredTotalMileage = computed(() => store.filteredTotalMileage)
+const filteredEntryCount = computed(() => store.filteredEntryCount)
+const taxYearTotalHours = computed(() => store.taxYearTotalHours)
+
+const yearOptions = computed(() => {
+  const years = new Set<number>([DEFAULT_TAX_YEAR, new Date().getFullYear()])
+  for (const e of entries.value) {
+    const y = Number(String(e.date).slice(0, 4))
+    if (!Number.isNaN(y)) years.add(y)
+  }
+  // Keep a small window around the default tax year for easy switching.
+  for (let y = DEFAULT_TAX_YEAR - 2; y <= DEFAULT_TAX_YEAR + 1; y++) years.add(y)
+  return [...years]
+    .sort((a, b) => b - a)
+    .map((y) => ({ label: String(y), value: y }))
+})
 
 const propertyFilterOptions = computed(() => [
   { label: 'All properties', value: 'all' },
@@ -280,8 +341,8 @@ watch(activeTab, (tab) => {
 })
 
 onMounted(() => {
-  store.fetchEntries()
   propertyStore.fetchProperties()
+  applyFilters()
 })
 
 function parseDate(iso: string): Date {
@@ -290,13 +351,16 @@ function parseDate(iso: string): Date {
 }
 
 function toISO(date: Date): string {
-  return date.toISOString().split('T')[0]
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
 }
 
-function applyFilters() {
-  const filter: Record<string, unknown> = {}
+function buildFilter(): TimeEntryFilter {
+  const filter: TimeEntryFilter = {}
   if (selectedPropertyId.value !== 'all') {
-    filter.property_id = selectedPropertyId.value === 0 ? null : selectedPropertyId.value
+    filter.property_id = selectedPropertyId.value === 0 ? null : (selectedPropertyId.value as number)
   }
   if (selectedCategory.value) {
     filter.category = selectedCategory.value
@@ -307,11 +371,34 @@ function applyFilters() {
   if (endDate.value) {
     filter.end_date = endDate.value
   }
+  return filter
+}
+
+function propertyCategoryFilter(): Pick<TimeEntryFilter, 'property_id' | 'category'> {
+  const filter: Pick<TimeEntryFilter, 'property_id' | 'category'> = {}
+  if (selectedPropertyId.value !== 'all') {
+    filter.property_id = selectedPropertyId.value === 0 ? null : (selectedPropertyId.value as number)
+  }
+  if (selectedCategory.value) {
+    filter.category = selectedCategory.value
+  }
+  return filter
+}
+
+function applyFilters() {
+  const filter = buildFilter()
   store.fetchEntries(filter)
+  store.fetchTaxYearTotal(selectedYear.value, propertyCategoryFilter())
+}
+
+function onYearChange() {
+  startDate.value = `${selectedYear.value}-01-01`
+  endDate.value = `${selectedYear.value}-12-31`
+  applyFilters()
 }
 
 function formatDate(dateString: string): string {
-  const date = new Date(dateString)
+  const date = parseDate(dateString)
   return date.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
@@ -395,23 +482,9 @@ function confirmDelete(id: number) {
 }
 
 function handleExport() {
-  const filter: Record<string, unknown> = {}
-  if (selectedPropertyId.value !== 'all') {
-    filter.property_id = selectedPropertyId.value === 0 ? null : selectedPropertyId.value
-  }
-  if (selectedCategory.value) {
-    filter.category = selectedCategory.value
-  }
-  if (startDate.value) {
-    filter.start_date = startDate.value
-  }
-  if (endDate.value) {
-    filter.end_date = endDate.value
-  }
-  store.exportEntries(filter).then(() => {
-    showExportModal.value = false
-    toast.add({ severity: 'success', summary: 'Export started', life: 3000 })
-  })
+  store.exportFilteredCsv(getPropertyName)
+  showExportModal.value = false
+  toast.add({ severity: 'success', summary: 'Export downloaded', life: 3000 })
 }
 </script>
 
@@ -431,10 +504,68 @@ function handleExport() {
   flex-wrap: wrap;
 }
 
-.summary-row {
+.summary-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--p-primary-50, #eef6ff) 88%, transparent);
+  border: 1px solid color-mix(in srgb, var(--p-primary-200, #bfdbfe) 70%, transparent);
+}
+
+.summary-stat {
   display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.stat-label {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.stat-value {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--p-primary-600, var(--p-primary-500));
+  font-variant-numeric: tabular-nums;
+}
+
+.tax-year-card :deep(.p-card-body) {
+  padding: 1rem 1.1rem;
+}
+
+.tax-year-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
   justify-content: space-between;
-  align-items: center;
+  gap: 1rem;
+}
+
+.year-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 8rem;
+  max-width: 12rem;
+  flex: 1;
+}
+
+.year-label {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.tax-year-total {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.15rem;
 }
 
 .summary-label {
@@ -446,6 +577,13 @@ function handleExport() {
   font-size: 1.5rem;
   font-weight: 700;
   color: var(--p-primary-500);
+  font-variant-numeric: tabular-nums;
+}
+
+.tax-year-hint {
+  margin: 0.65rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
 }
 
 .filters-grid {

@@ -10,6 +10,8 @@ import com.brickwise.validation.DomainValidator;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 @Service
@@ -79,21 +81,42 @@ public class TimeEntryService {
         localBackup.appendDelete(id);
     }
 
-    /** Builds a CSV download body for the given REPS time entries. */
+    /**
+     * Builds a CSV download body for the given REPS time entries.
+     * Cumulative Hours is computed at export time from the filtered rows (chronological),
+     * not read from any stored per-row value.
+     */
     public String toCsv(List<TimeEntry> entries) {
+        List<TimeEntry> sorted = new ArrayList<>(entries);
+        sorted.sort(Comparator
+                .comparing(TimeEntry::getDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparingInt(TimeEntry::getId));
+
         StringBuilder csv = new StringBuilder(
-                "Date,Activity Category,Description,Time Spent (hrs),Notes,Mileage,Property ID\n");
-        for (TimeEntry e : entries) {
+                "Date,Activity Category,Description,Time Spent (hrs),Cumulative Hours,Notes,Mileage,Property ID\n");
+        double cumulative = 0;
+        for (TimeEntry e : sorted) {
+            cumulative += e.getHours();
             csv.append(e.getDate()).append(',')
                     .append(quote(e.getCategory())).append(',')
                     .append(quote(e.getDescription())).append(',')
                     .append(e.getHours()).append(',')
+                    .append(formatHours(cumulative)).append(',')
                     .append(quote(e.getNotes())).append(',')
                     .append(e.getMileage()).append(',')
                     .append(e.getPropertyId() == null ? "" : e.getPropertyId())
                     .append('\n');
         }
         return csv.toString();
+    }
+
+    private static String formatHours(double hours) {
+        // Trim trailing zeros for readable CSV while keeping precision for quarter-hour math.
+        String s = String.format(java.util.Locale.US, "%.4f", hours);
+        if (s.indexOf('.') >= 0) {
+            s = s.replaceAll("0+$", "").replaceAll("\\.$", "");
+        }
+        return s;
     }
 
     private static String quote(String s) {
