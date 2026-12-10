@@ -49,6 +49,7 @@ export const CATEGORIES = [
   'Deal Sourcing',
   'Construction Oversight',
   'Software Management',
+  'reps',
 ] as const
 
 export type Category = typeof CATEGORIES[number]
