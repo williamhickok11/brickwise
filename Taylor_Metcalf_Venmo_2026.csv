@@ -1,0 +1,11 @@
+ID,Datetime,Type,Status,Note,From,To,Amount (total),Amount (tip),Amount (tax),Amount (fee),Tax Rate,Tax Exempt,Funding Source,Destination,Beginning Balance,Ending Balance,Statement Period Venmo Fees,Terminal Location,Year to Date Venmo Fees,Disclaimer
+4517636687758126223,2026-01-25T03:37:40,Payment,Complete,Rent,Taylor Metcalf,bill Hickok,+ $200.00,,0,,0,,,Venmo balance,,,,Venmo,,
+4621917212940895445,2026-06-18T00:44:27,Payment,Complete,Rent,Taylor Metcalf,bill Hickok,+ $115.00,,0,,0,,,Venmo balance,,,,Venmo,,
+28M57010NP912400N,2026-07-31T20:11:12,Payment,Complete,Rent,Taylor Metcalf,bill Hickok,+ $825.00,,0,,0,,,Venmo balance,,,,Venmo,,
+46J47036P39300211,2026-08-17T15:56:20,Payment,Complete,Rent,Taylor Metcalf,bill Hickok,+ $450.00,,0,,0,,,Venmo balance,,,,Venmo,,
+0PB337044B394503B,2026-09-01T15:14:23,Payment,Complete,Rent,Taylor Metcalf,bill Hickok,+ $450.00,,0,,0,,,Venmo balance,,,,Venmo,,
+22B207614Y118981L,2026-09-15T22:20:50,Payment,Complete,Rent,Taylor Metcalf,bill Hickok,+ $825.00,,0,,0,,,Venmo balance,,,,Venmo,,
+3H249229LW071680L,2026-10-05T02:40:33,Payment,Complete,Rent,Taylor Metcalf,bill Hickok,+ $300.00,,0,,0,,,Venmo balance,,,,Venmo,,
+0KV86039EJ521611F,2026-10-15T05:56:13,Payment,Complete,Rent,Taylor Metcalf,bill Hickok,+ $625.00,,0,,0,,,Venmo balance,,,,Venmo,,
+86H47696CS8218249,2026-11-18T13:13:50,Payment,Complete,Rent,Taylor Metcalf,bill Hickok,+ $482.00,,0,,0,,,Venmo balance,,,,Venmo,,
+4DJ36186U39379457,2026-11-18T19:40:52,Payment,Complete,Rent,Taylor Metcalf,bill Hickok,+ $173.00,,0,,0,,,Venmo balance,,,,Venmo,,
