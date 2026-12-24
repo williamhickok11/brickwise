@@ -70,26 +70,52 @@
       </FloatLabel>
 
       <div class="description-wrap">
-        <FloatLabel>
-          <Textarea
-            id="entry-description"
-            v-model="form.description"
-            rows="3"
-            fluid
-            class="w-full"
-            required
+        <div class="description-input">
+          <FloatLabel>
+            <Textarea
+              id="entry-description"
+              v-model="form.description"
+              rows="3"
+              fluid
+              class="w-full"
+              required
+              :aria-autocomplete="editing ? undefined : 'list'"
+              :aria-controls="editing ? undefined : 'entry-description-suggestions'"
+              :aria-expanded="editing ? undefined : suggestionsOpen"
+              @focus="onDescriptionFocus"
+              @blur="onDescriptionBlur"
+            />
+            <label for="entry-description">Description</label>
+          </FloatLabel>
+          <Button
+            v-if="isVoiceSupported"
+            type="button"
+            :icon="isRecording ? 'pi pi-stop-circle' : 'pi pi-microphone'"
+            :label="isRecording ? 'Stop' : 'Voice'"
+            class="voice-btn"
+            size="large"
+            @click="toggleVoiceInput"
           />
-          <label for="entry-description">Description</label>
-        </FloatLabel>
-        <Button
-          v-if="isVoiceSupported"
-          type="button"
-          :icon="isRecording ? 'pi pi-stop-circle' : 'pi pi-microphone'"
-          :label="isRecording ? 'Stop' : 'Voice'"
-          class="voice-btn"
-          size="large"
-          @click="toggleVoiceInput"
-        />
+        </div>
+        <ul
+          v-if="suggestionsOpen"
+          id="entry-description-suggestions"
+          class="suggestion-list"
+          role="listbox"
+          aria-label="Property and task matches"
+        >
+          <li
+            v-for="suggestion in descriptionSuggestions"
+            :key="suggestion.key"
+            role="option"
+            class="suggestion-item"
+            @mousedown.prevent="applySuggestion(suggestion)"
+          >
+            <span class="suggestion-kind">{{ suggestion.kind === 'property' ? 'Property' : 'Task' }}</span>
+            <span class="suggestion-label">{{ suggestion.label }}</span>
+            <span class="suggestion-alias">{{ suggestion.matchedAlias }}</span>
+          </li>
+        </ul>
       </div>
 
       <FloatLabel>
@@ -165,6 +191,11 @@ import Textarea from 'primevue/textarea'
 import { usePropertyStore } from '@/stores/property'
 import { CATEGORIES } from '@/types/time_entry'
 import type { CreateTimeEntryRequest, UpdateTimeEntryRequest, TimeEntry } from '@/types/time_entry'
+import {
+  confirmedRepsMatches,
+  suggestRepsMatches,
+  type RepsSuggestion,
+} from '@/utils/repsTranscript'
 
 const props = defineProps<{
   entry?: TimeEntry | null
@@ -184,6 +215,7 @@ const loading = ref(false)
 const error = ref<string | null>(null)
 const isRecording = ref(false)
 const recognition = ref<SpeechRecognition | null>(null)
+const descriptionFocused = ref(false)
 
 const editing = computed(() => !!props.entry)
 
@@ -220,6 +252,15 @@ const isVoiceSupported = computed(() => {
   return 'webkitSpeechRecognition' in window || 'SpeechRecognition' in window
 })
 
+const descriptionSuggestions = computed(() => {
+  if (editing.value) return []
+  return suggestRepsMatches(form.value.description)
+})
+
+const suggestionsOpen = computed(
+  () => !editing.value && descriptionFocused.value && descriptionSuggestions.value.length > 0,
+)
+
 onMounted(() => {
   if (props.entry) {
     form.value = {
@@ -244,6 +285,7 @@ onMounted(() => {
 
     recognition.value.onresult = (event: SpeechRecognitionEvent) => {
       form.value.description = event.results[0][0].transcript
+      applyConfirmedDescriptionMatches(form.value.description)
       isRecording.value = false
     }
 
@@ -284,6 +326,13 @@ watch(
   },
 )
 
+watch(
+  () => form.value.description,
+  (description) => {
+    applyConfirmedDescriptionMatches(description)
+  },
+)
+
 function setYesterday() {
   const yesterday = new Date()
   yesterday.setDate(yesterday.getDate() - 1)
@@ -308,6 +357,41 @@ function handleFullDriveChange() {
       form.value.mileage = property.default_mileage
     }
   }
+}
+
+function onDescriptionFocus() {
+  if (!editing.value) {
+    descriptionFocused.value = true
+  }
+}
+
+function onDescriptionBlur() {
+  descriptionFocused.value = false
+}
+
+/** Apply the same property/task dictionary hits quick capture uses. */
+function applyConfirmedDescriptionMatches(description: string) {
+  if (editing.value) return
+  const matches = confirmedRepsMatches(description)
+  if (matches.propertyId != null) {
+    form.value.property_id = matches.propertyId
+    handleFullDriveChange()
+  }
+  if (matches.category) {
+    form.value.category = matches.category
+  }
+}
+
+function applySuggestion(suggestion: RepsSuggestion) {
+  if (editing.value) return
+  if (suggestion.kind === 'property' && suggestion.propertyId != null) {
+    form.value.property_id = suggestion.propertyId
+    handleFullDriveChange()
+  }
+  if (suggestion.kind === 'task' && suggestion.category) {
+    form.value.category = suggestion.category
+  }
+  descriptionFocused.value = true
 }
 
 function handleSave() {
@@ -381,10 +465,58 @@ function handleSaveAndAddAnother() {
   position: relative;
 }
 
+.description-input {
+  position: relative;
+}
+
 .voice-btn {
   position: absolute;
   right: 0.5rem;
   bottom: 0.5rem;
+}
+
+.suggestion-list {
+  list-style: none;
+  margin: 0.4rem 0 0;
+  padding: 0.25rem;
+  border: 1px solid var(--border-subtle, #e4ddd2);
+  border-radius: 0.6rem;
+  background: var(--surface, #fffdf9);
+  box-shadow: var(--shadow-soft, 0 8px 24px rgba(42, 38, 34, 0.06));
+  max-height: 12rem;
+  overflow: auto;
+}
+
+.suggestion-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.5rem;
+  align-items: baseline;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.45rem;
+  cursor: pointer;
+}
+
+.suggestion-item:hover,
+.suggestion-item:focus {
+  background: var(--accent-soft, color-mix(in srgb, #0f766e 12%, transparent));
+}
+
+.suggestion-kind {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--accent, #0f766e);
+}
+
+.suggestion-label {
+  font-weight: 600;
+}
+
+.suggestion-alias {
+  font-size: 0.8rem;
+  color: var(--text-secondary, #6a635b);
 }
 
 .mileage-row {
