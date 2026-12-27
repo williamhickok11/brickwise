@@ -57,7 +57,6 @@ button {
 .p-button,
 .nav-item,
 .nav-link,
-.action-card,
 .qbo-link {
   transition:
     transform 180ms var(--ease-out),
@@ -75,27 +74,6 @@ button {
 .p-button:not(:disabled):active {
   transform: translateY(0);
   box-shadow: none;
-}
-
-/* Gentle card scale on hover */
-.p-card,
-.property-card,
-.stat-card,
-.recent-card,
-.action-card:not(.disabled) {
-  transition:
-    transform 220ms var(--ease-out),
-    box-shadow 220ms var(--ease-out),
-    border-color 220ms var(--ease-out);
-}
-
-.p-card:hover,
-.property-card:hover,
-.stat-card:hover,
-.recent-card:hover,
-.action-card:not(.disabled):hover {
-  transform: scale(1.015);
-  box-shadow: var(--lift-shadow);
 }
 
 /* Soften PrimeVue card chrome to match warm surfaces */
@@ -256,11 +234,6 @@ select {
     transition-duration: 0.01ms !important;
   }
 
-  .p-card:hover,
-  .property-card:hover,
-  .stat-card:hover,
-  .recent-card:hover,
-  .action-card:not(.disabled):hover,
   .p-button:not(:disabled):hover {
     transform: none;
   }

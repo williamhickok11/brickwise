@@ -1165,7 +1165,6 @@ async function confirmMoveOut() {
 .chooser-option:hover {
   border-color: var(--p-primary-400, #3aa39c);
   background: var(--p-surface-50);
-  transform: translateY(-1px);
 }
 
 .chooser-option .pi {
