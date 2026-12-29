@@ -10,7 +10,7 @@
           @click="goBack"
         />
         <h1 class="page-title">{{ pageTitle }}</h1>
-        <p class="page-subtitle">Update details, photos, financials, or remove this property</p>
+        <p class="page-subtitle">Update details, units, photos, financials, or remove this property</p>
         <Button
           v-if="property"
           label="Residence and Leases"
@@ -84,6 +84,8 @@
           </form>
         </template>
       </Card>
+
+      <PropertyUnitsCard :property-id="property.id" @changed="onUnitsChanged" />
 
       <Card class="mb-4">
         <template #title>Photos</template>
@@ -333,6 +335,7 @@ import FloatLabel from 'primevue/floatlabel'
 import Message from 'primevue/message'
 import ProgressSpinner from 'primevue/progressspinner'
 import { propertyApi, mortgageApi, propertyImageApi, propertyImageFileUrl } from '@/api/client'
+import PropertyUnitsCard from '@/components/PropertyUnitsCard.vue'
 import { usePropertyStore } from '@/stores/property'
 import { PROPERTY_TYPES, type CreatePropertyRequest, type Property } from '@/types/property'
 import type { PropertyImage } from '@/types/property_image'
@@ -602,6 +605,15 @@ function goBack() {
 function goResidences() {
   if (!property.value) return
   router.push({ name: 'residences', query: { propertyId: String(property.value.id) } })
+}
+
+function onUnitsChanged(count: number) {
+  if (!property.value) return
+  property.value.unit_count = count
+  const idx = store.properties.findIndex((p) => p.id === property.value!.id)
+  if (idx >= 0) {
+    store.properties[idx] = { ...store.properties[idx], unit_count: count }
+  }
 }
 
 async function saveDetails() {

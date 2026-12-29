@@ -176,6 +176,19 @@
               <InputText id="lb-address" v-model="answers.premisesAddress" required fluid />
               <label for="lb-address">Premises address</label>
             </FloatLabel>
+            <div class="field-block full">
+              <label class="field-label" for="lb-unit-select">Unit</label>
+              <Select
+                id="lb-unit-select"
+                v-model="selectedUnitId"
+                :options="unitOptions"
+                optionLabel="label"
+                optionValue="value"
+                placeholder="Select a unit"
+                fluid
+                @change="applySelectedUnit"
+              />
+            </div>
             <FloatLabel>
               <InputText id="lb-unit" v-model="answers.unitLabel" fluid />
               <label for="lb-unit">Unit / apt (optional)</label>
@@ -478,7 +491,8 @@ import Message from 'primevue/message'
 import ProgressSpinner from 'primevue/progressspinner'
 import Select from 'primevue/select'
 import Textarea from 'primevue/textarea'
-import { documentApi, propertyApi, residenceApi } from '@/api/client'
+import { documentApi, propertyApi, residenceApi, unitApi } from '@/api/client'
+import type { Unit } from '@/types/unit'
 import { buildPrintableLeaseHtml } from '@/lease/buildPrintableLease'
 import { getStatePack } from '@/lease/packs'
 import { applyTermTypeDefaults, emptyLeaseAnswers } from '@/lease/packs/tennessee'
@@ -505,6 +519,15 @@ const activeLeaseWarning = ref<string | null>(null)
 const propertyId = ref<number | null>(null)
 const seedResidenceId = ref<number | null>(null)
 const currentOccupants = ref<Residence[]>([])
+const units = ref<Unit[]>([])
+const selectedUnitId = ref<number | null>(null)
+
+const unitOptions = computed(() =>
+  units.value.map((u) => ({
+    label: u.name,
+    value: u.id,
+  })),
+)
 const printFrame = ref<HTMLIFrameElement | null>(null)
 const newResidentName = ref('')
 const creatingResident = ref(false)
@@ -646,6 +669,11 @@ onMounted(async () => {
 
     const pid = propertyId.value!
     currentOccupants.value = await residenceApi.list({ property_id: pid, is_active: true })
+    try {
+      units.value = await unitApi.list(pid)
+    } catch {
+      units.value = []
+    }
 
     try {
       const property = await propertyApi.get(pid)
@@ -659,6 +687,9 @@ onMounted(async () => {
     } else if (currentOccupants.value.length === 1) {
       applyResidencePrefill(currentOccupants.value[0])
       seedResidenceId.value = currentOccupants.value[0].id
+    } else if (units.value.length > 0) {
+      selectedUnitId.value = units.value[0].id
+      applySelectedUnit()
     }
 
     if (!answers.startDate) {
@@ -675,7 +706,12 @@ onMounted(async () => {
 })
 
 async function evaluateActiveLeaseGuard(_propertyId: number, forResidenceId: number | null) {
-  const others = currentOccupants.value.filter((r) => r.id !== forResidenceId)
+  const unitId = selectedUnitId.value
+  const others = currentOccupants.value.filter((r) => {
+    if (r.id === forResidenceId) return false
+    if (unitId != null && r.unit_id != null) return r.unit_id === unitId
+    return true
+  })
   if (others.length === 0) {
     activeLeaseWarning.value = null
     return
@@ -692,11 +728,11 @@ async function evaluateActiveLeaseGuard(_propertyId: number, forResidenceId: num
     }),
   )
   if (withDocs.length > 0) {
-    activeLeaseWarning.value = `This property already has an active lease PDF on file for: ${withDocs.join(
+    activeLeaseWarning.value = `This unit already has an active lease PDF on file for: ${withDocs.join(
       ', ',
     )}. Creating another lease may overlap an existing tenancy — continue only if intentional.`
   } else if (others.length > 0 && forResidenceId == null) {
-    activeLeaseWarning.value = `This property already has current occupants (${others
+    activeLeaseWarning.value = `This unit already has current occupants (${others
       .map((o) => o.name)
       .join(', ')}). Confirm you are not stacking a second mid-term lease.`
   } else {
@@ -704,9 +740,31 @@ async function evaluateActiveLeaseGuard(_propertyId: number, forResidenceId: num
   }
 }
 
+function applySelectedUnit() {
+  const unit = units.value.find((u) => u.id === selectedUnitId.value)
+  if (!unit) return
+  answers.unitLabel = unit.name
+  if (!answers.monthlyRent && unit.monthly_rent > 0) {
+    answers.monthlyRent = unit.monthly_rent
+  }
+  if (unit.deposit > 0) {
+    answers.chargesDeposit = true
+    answers.depositAmount = unit.deposit
+  }
+  if (unit.lease_length_months === 12) answers.termType = '12'
+  else if (unit.lease_length_months === 6) answers.termType = '6'
+  else if (unit.lease_length_months === 3) answers.termType = '3'
+  else if (unit.lease_length_months === 24) answers.termType = '24'
+}
+
 function applyResidencePrefill(r: Residence) {
   answers.tenantName = r.name?.trim() ?? ''
   answers.monthlyRent = r.monthly_rent ?? 0
+  if (r.unit_id) {
+    selectedUnitId.value = r.unit_id
+    applySelectedUnit()
+    if (r.monthly_rent) answers.monthlyRent = r.monthly_rent
+  }
   if (r.start_date) {
     answers.startDate = r.start_date
     applyTermTypeDefaults(answers)
@@ -724,12 +782,19 @@ function selectPrimaryResident(r: Residence) {
   void evaluateActiveLeaseGuard(propertyId.value!, r.id)
 }
 
+watch(selectedUnitId, () => {
+  if (propertyId.value) {
+    void evaluateActiveLeaseGuard(propertyId.value, seedResidenceId.value)
+  }
+})
+
 async function createResidentInline() {
   if (!propertyId.value || !newResidentName.value.trim()) return
   creatingResident.value = true
   try {
     const created = await residenceApi.create({
       property_id: propertyId.value,
+      unit_id: selectedUnitId.value,
       name: newResidentName.value.trim(),
       phone: '',
       email: '',

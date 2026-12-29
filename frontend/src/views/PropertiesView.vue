@@ -111,7 +111,13 @@
               <div>
                 <h3 class="property-name">{{ property.name }}</h3>
                 <p class="property-address">{{ property.address }}</p>
-                <Tag :value="property.property_type" severity="secondary" class="capitalize" />
+                <div class="property-tags">
+                  <Tag :value="property.property_type" severity="secondary" class="capitalize" />
+                  <Tag
+                    :value="unitCountLabel(property.unit_count)"
+                    severity="info"
+                  />
+                </div>
                 <p v-if="property.current_value > 0" class="property-value">
                   Value: {{ formatCurrency(property.current_value) }}
                   <span v-if="property.value_updated_at" class="value-date">
@@ -185,6 +191,11 @@ function formatCurrency(amount: number): string {
     currency: 'USD',
     maximumFractionDigits: 0,
   }).format(amount)
+}
+
+function unitCountLabel(count: number | undefined): string {
+  const n = count && count > 0 ? count : 1
+  return n === 1 ? '1 Unit' : `${n} Units`
 }
 
 onMounted(() => {
@@ -280,6 +291,20 @@ async function handleSubmit() {
   flex-shrink: 0;
 }
 
+@media (max-width: 767px) {
+  .property-row {
+    flex-direction: column;
+  }
+
+  .property-actions {
+    width: 100%;
+  }
+
+  .property-actions :deep(.p-button) {
+    flex: 1;
+  }
+}
+
 .property-value {
   margin: 0.5rem 0 0;
   font-size: 0.85rem;
@@ -299,6 +324,12 @@ async function handleSubmit() {
   margin: 0 0 0.5rem;
   color: var(--text-secondary);
   font-size: 0.9rem;
+}
+
+.property-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
 }
 
 .state-block,

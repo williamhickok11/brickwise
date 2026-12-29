@@ -19,6 +19,7 @@ public class Property {
     private double currentValue;
     private Instant valueUpdatedAt;
     private Integer mainImageId;
+    private int unitCount;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -38,6 +39,8 @@ public class Property {
     public void setValueUpdatedAt(Instant valueUpdatedAt) { this.valueUpdatedAt = valueUpdatedAt; }
     public Integer getMainImageId() { return mainImageId; }
     public void setMainImageId(Integer mainImageId) { this.mainImageId = mainImageId; }
+    public int getUnitCount() { return unitCount; }
+    public void setUnitCount(int unitCount) { this.unitCount = unitCount; }
     public Instant getCreatedAt() { return createdAt; }
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }

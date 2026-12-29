@@ -29,6 +29,9 @@ class PropertyServiceTest {
     @Mock
     PropertyRepository repo;
 
+    @Mock
+    UnitService unitService;
+
     @InjectMocks
     PropertyService service;
 
@@ -45,10 +48,16 @@ class PropertyServiceTest {
             p.setId(1);
             return p;
         });
+        Property stored = new Property();
+        stored.setId(1);
+        stored.setName("Wood Bridge");
+        stored.setUnitCount(1);
+        when(repo.findById(1)).thenReturn(Optional.of(stored));
 
         Property created = service.create(req);
         assertEquals(1, created.getId());
         assertEquals("Wood Bridge", created.getName());
+        assertEquals(1, created.getUnitCount());
     }
 
     @Test

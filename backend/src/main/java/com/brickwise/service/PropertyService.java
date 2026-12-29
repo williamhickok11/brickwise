@@ -23,9 +23,11 @@ import java.util.List;
 @Service
 public class PropertyService {
     private final PropertyRepository repo;
+    private final UnitService unitService;
 
-    public PropertyService(PropertyRepository repo) {
+    public PropertyService(PropertyRepository repo, UnitService unitService) {
         this.repo = repo;
+        this.unitService = unitService;
     }
 
     public Property create(CreatePropertyRequest req) {
@@ -35,7 +37,9 @@ public class PropertyService {
         p.setAddress(req.getAddress());
         p.setPropertyType(req.getPropertyType());
         p.setDefaultMileage(req.getDefaultMileage());
-        return repo.create(p);
+        Property created = repo.create(p);
+        unitService.ensureDefaultUnit(created.getId());
+        return get(created.getId());
     }
 
     public Property get(int id) {

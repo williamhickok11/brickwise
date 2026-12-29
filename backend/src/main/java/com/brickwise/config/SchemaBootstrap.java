@@ -22,6 +22,21 @@ final class SchemaBootstrap {
                 )
                 """);
             st.execute("""
+                CREATE TABLE IF NOT EXISTS units (
+                  id SERIAL PRIMARY KEY,
+                  property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
+                  name VARCHAR(255) NOT NULL,
+                  bedrooms REAL DEFAULT 0,
+                  bathrooms REAL DEFAULT 0,
+                  size_sqft REAL DEFAULT 0,
+                  monthly_rent REAL DEFAULT 0,
+                  deposit REAL DEFAULT 0,
+                  lease_length_months INTEGER DEFAULT 12,
+                  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+                """);
+            st.execute("""
                 CREATE TABLE IF NOT EXISTS residences (
                   id SERIAL PRIMARY KEY,
                   property_id INTEGER NOT NULL REFERENCES properties(id) ON DELETE CASCADE,
@@ -126,6 +141,26 @@ final class SchemaBootstrap {
                 """);
         // CREATE TABLE IF NOT EXISTS does not add columns to a table that already exists.
         st.execute("ALTER TABLE residences ADD COLUMN IF NOT EXISTS is_minor BOOLEAN NOT NULL DEFAULT FALSE");
+        st.execute("ALTER TABLE residences ADD COLUMN IF NOT EXISTS unit_id INTEGER REFERENCES units(id) ON DELETE SET NULL");
         st.execute("CREATE INDEX IF NOT EXISTS idx_property_images_property_id ON property_images(property_id)");
+        st.execute("CREATE INDEX IF NOT EXISTS idx_units_property_id ON units(property_id)");
+        st.execute("CREATE INDEX IF NOT EXISTS idx_residences_unit_id ON residences(unit_id)");
+        // Existing properties stay usable: each one gets a default unit, then leases attach to it.
+        st.execute("""
+                INSERT INTO units (property_id, name)
+                SELECT p.id, 'Unit 1'
+                FROM properties p
+                WHERE NOT EXISTS (SELECT 1 FROM units u WHERE u.property_id = p.id)
+                """);
+        st.execute("""
+                UPDATE residences r
+                SET unit_id = (
+                  SELECT u.id FROM units u
+                  WHERE u.property_id = r.property_id
+                  ORDER BY u.id
+                  LIMIT 1
+                )
+                WHERE r.unit_id IS NULL
+                """);
     }
 }

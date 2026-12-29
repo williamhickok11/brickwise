@@ -26,6 +26,8 @@ public class ResidenceRepository {
         Residence r = new Residence();
         r.setId(rs.getInt("id"));
         r.setPropertyId(rs.getInt("property_id"));
+        Object uid = rs.getObject("unit_id");
+        if (uid != null) r.setUnitId(((Number) uid).intValue());
         r.setName(rs.getString("name"));
         r.setPhone(rs.getString("phone") == null ? "" : rs.getString("phone"));
         r.setEmail(rs.getString("email") == null ? "" : rs.getString("email"));
@@ -40,7 +42,7 @@ public class ResidenceRepository {
     };
 
     private static final String SELECT = """
-            SELECT id, property_id, name, phone, email, start_date, end_date, is_active, is_minor, monthly_rent, created_at, updated_at
+            SELECT id, property_id, unit_id, name, phone, email, start_date, end_date, is_active, is_minor, monthly_rent, created_at, updated_at
             FROM residences
             """;
 
@@ -52,11 +54,11 @@ public class ResidenceRepository {
     public Residence create(Residence residence) {
         if (postgres) {
             return jdbc.queryForObject("""
-                    INSERT INTO residences (property_id, name, phone, email, start_date, end_date, is_active, is_minor, monthly_rent)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    RETURNING id, property_id, name, phone, email, start_date, end_date, is_active, is_minor, monthly_rent, created_at, updated_at
+                    INSERT INTO residences (property_id, unit_id, name, phone, email, start_date, end_date, is_active, is_minor, monthly_rent)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    RETURNING id, property_id, unit_id, name, phone, email, start_date, end_date, is_active, is_minor, monthly_rent, created_at, updated_at
                     """, MAPPER,
-                    residence.getPropertyId(), residence.getName(), residence.getPhone(), residence.getEmail(),
+                    residence.getPropertyId(), residence.getUnitId(), residence.getName(), residence.getPhone(), residence.getEmail(),
                     Date.valueOf(residence.getStartDate()),
                     residence.getEndDate() == null ? null : Date.valueOf(residence.getEndDate()),
                     residence.isActive(), residence.isMinor(), residence.getMonthlyRent());
@@ -64,19 +66,21 @@ public class ResidenceRepository {
         KeyHolder keys = new GeneratedKeyHolder();
         jdbc.update(con -> {
             PreparedStatement ps = con.prepareStatement("""
-                    INSERT INTO residences (property_id, name, phone, email, start_date, end_date, is_active, is_minor, monthly_rent)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO residences (property_id, unit_id, name, phone, email, start_date, end_date, is_active, is_minor, monthly_rent)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, Statement.RETURN_GENERATED_KEYS);
             ps.setInt(1, residence.getPropertyId());
-            ps.setString(2, residence.getName());
-            ps.setString(3, residence.getPhone());
-            ps.setString(4, residence.getEmail());
-            ps.setDate(5, Date.valueOf(residence.getStartDate()));
-            if (residence.getEndDate() == null) ps.setObject(6, null);
-            else ps.setDate(6, Date.valueOf(residence.getEndDate()));
-            ps.setInt(7, residence.isActive() ? 1 : 0);
-            ps.setInt(8, residence.isMinor() ? 1 : 0);
-            ps.setDouble(9, residence.getMonthlyRent());
+            if (residence.getUnitId() == null) ps.setObject(2, null);
+            else ps.setInt(2, residence.getUnitId());
+            ps.setString(3, residence.getName());
+            ps.setString(4, residence.getPhone());
+            ps.setString(5, residence.getEmail());
+            ps.setDate(6, Date.valueOf(residence.getStartDate()));
+            if (residence.getEndDate() == null) ps.setObject(7, null);
+            else ps.setDate(7, Date.valueOf(residence.getEndDate()));
+            ps.setInt(8, residence.isActive() ? 1 : 0);
+            ps.setInt(9, residence.isMinor() ? 1 : 0);
+            ps.setDouble(10, residence.getMonthlyRent());
             return ps;
         }, keys);
         return findById(keys.getKey().intValue()).orElseThrow();
@@ -108,11 +112,11 @@ public class ResidenceRepository {
     public void update(Residence residence) {
         int n = jdbc.update("""
                 UPDATE residences
-                SET property_id = ?, name = ?, phone = ?, email = ?, start_date = ?, end_date = ?,
+                SET property_id = ?, unit_id = ?, name = ?, phone = ?, email = ?, start_date = ?, end_date = ?,
                     is_active = ?, is_minor = ?, monthly_rent = ?, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ?
                 """,
-                residence.getPropertyId(), residence.getName(), residence.getPhone(), residence.getEmail(),
+                residence.getPropertyId(), residence.getUnitId(), residence.getName(), residence.getPhone(), residence.getEmail(),
                 Date.valueOf(residence.getStartDate()),
                 residence.getEndDate() == null ? null : Date.valueOf(residence.getEndDate()),
                 postgres ? residence.isActive() : (residence.isActive() ? 1 : 0),

@@ -4,6 +4,7 @@ import com.brickwise.error.ApiException;
 import com.brickwise.model.CreateResidenceRequest;
 import com.brickwise.model.Residence;
 import com.brickwise.model.UpdateResidenceRequest;
+import com.brickwise.model.Unit;
 import com.brickwise.repository.PropertyRepository;
 import com.brickwise.repository.ResidenceRepository;
 import com.brickwise.validation.DomainValidator;
@@ -22,10 +23,12 @@ import java.util.List;
 public class ResidenceService {
     private final ResidenceRepository repo;
     private final PropertyRepository propertyRepo;
+    private final UnitService unitService;
 
-    public ResidenceService(ResidenceRepository repo, PropertyRepository propertyRepo) {
+    public ResidenceService(ResidenceRepository repo, PropertyRepository propertyRepo, UnitService unitService) {
         this.repo = repo;
         this.propertyRepo = propertyRepo;
+        this.unitService = unitService;
     }
 
     public Residence create(CreateResidenceRequest req) {
@@ -45,6 +48,10 @@ public class ResidenceService {
     public Residence update(int id, UpdateResidenceRequest req) {
         DomainValidator.validateResidence(req);
         propertyRepo.findById(req.getPropertyId()).orElseThrow(ApiException::notFound);
+        Residence existing = get(id);
+        if (req.getUnitId() == null) {
+            req.setUnitId(existing.getUnitId());
+        }
         Residence r = fromRequest(req);
         r.setId(id);
         try {
@@ -55,9 +62,11 @@ public class ResidenceService {
         return get(id);
     }
 
-    private static Residence fromRequest(CreateResidenceRequest req) {
+    private Residence fromRequest(CreateResidenceRequest req) {
+        Unit unit = unitService.requireOnProperty(req.getPropertyId(), req.getUnitId());
         Residence r = new Residence();
         r.setPropertyId(req.getPropertyId());
+        r.setUnitId(unit.getId());
         r.setName(req.getName());
         r.setPhone(req.getPhone() == null ? "" : req.getPhone());
         r.setEmail(req.getEmail() == null ? "" : req.getEmail());

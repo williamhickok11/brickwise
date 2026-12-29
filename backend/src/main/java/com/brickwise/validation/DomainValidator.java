@@ -4,6 +4,7 @@ import com.brickwise.error.ApiException;
 import com.brickwise.model.CreatePropertyRequest;
 import com.brickwise.model.CreateResidenceRequest;
 import com.brickwise.model.CreateTimeEntryRequest;
+import com.brickwise.model.CreateUnitRequest;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -64,6 +65,21 @@ public final class DomainValidator {
         }
         if (req.getPhone() != null && req.getPhone().length() > 255) errs.add("phone: phone must be 255 characters or less");
         if (req.getEmail() != null && req.getEmail().length() > 255) errs.add("email: email must be 255 characters or less");
+        throwIf(errs);
+    }
+
+    public static void validateUnit(CreateUnitRequest req) {
+        List<String> errs = new ArrayList<>();
+        if (req.getName() == null || req.getName().isBlank()) errs.add("name: name is required");
+        else if (req.getName().length() > 255) errs.add("name: name must be 255 characters or less");
+        if (req.getBedrooms() < 0) errs.add("bedrooms: bedrooms must be non-negative");
+        if (req.getBathrooms() < 0) errs.add("bathrooms: bathrooms must be non-negative");
+        if (req.getSizeSqft() < 0) errs.add("size_sqft: size_sqft must be non-negative");
+        if (req.getMonthlyRent() < 0) errs.add("monthly_rent: monthly_rent must be non-negative");
+        if (req.getDeposit() < 0) errs.add("deposit: deposit must be non-negative");
+        if (req.getLeaseLengthMonths() != null && req.getLeaseLengthMonths() < 0) {
+            errs.add("lease_length_months: lease_length_months must be non-negative");
+        }
         throwIf(errs);
     }
 
