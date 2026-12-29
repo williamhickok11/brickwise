@@ -30,7 +30,8 @@ Routes and JSON field names stay snake_case so the Vue frontend does not need a 
 ## Domain vocabulary (unchanged)
 
 - **Property** — a building/parcel you manage
-- **Residence** — tenant / occupant history for a property (not a separate “Tenant” type yet)
+- **Unit** — a rentable space inside a property (duplex side, room, or the whole house)
+- **Residence** — tenant / occupant history for a property (not a separate “Tenant” type yet); a lease attaches to a unit
 - **Document** — one lease PDF per residence (file on disk + metadata row)
 - **Leases as first-class entities** — not built yet; caller will pick later features
 

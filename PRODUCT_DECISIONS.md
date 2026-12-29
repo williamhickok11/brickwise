@@ -101,6 +101,12 @@ The MVP consists of four core tabs in a mobile-first bottom navigation:
 - REPS time tracking is Property-based (work is on the property, not tied to specific tenants/leases)
 - Residences tab will be for lease/tenant management in future features
 
+### Units
+- Any property type can have one or more **units** (duplex sides, rented rooms, or the whole house)
+- A unit is a rentable space, not a listing: name, beds, baths, size, rent, deposit, lease length
+- Each unit can have its own lease; property type does not have to be "apartment"
+- Existing properties default to one unit so single-lease workflows keep working
+
 ---
 
 ## UX Philosophy & Guardrails

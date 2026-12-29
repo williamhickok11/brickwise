@@ -1,6 +1,7 @@
 export interface Residence {
   id: number
   property_id: number
+  unit_id: number | null
   name: string
   phone: string
   email: string
@@ -15,6 +16,7 @@ export interface Residence {
 
 export interface CreateResidenceRequest {
   property_id: number
+  unit_id?: number | null
   name: string
   phone: string
   email: string
@@ -27,6 +29,7 @@ export interface CreateResidenceRequest {
 
 export interface UpdateResidenceRequest {
   property_id: number
+  unit_id?: number | null
   name: string
   phone: string
   email: string

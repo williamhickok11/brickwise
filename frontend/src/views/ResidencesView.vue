@@ -169,6 +169,19 @@
               />
             </div>
 
+            <div class="field-block full">
+              <label class="field-label" for="upload-unit">Unit</label>
+              <Select
+                id="upload-unit"
+                v-model="uploadForm.unitId"
+                :options="unitOptions"
+                optionLabel="label"
+                optionValue="value"
+                placeholder="Select a unit"
+                fluid
+              />
+            </div>
+
             <template v-if="uploadForm.seedResidenceId === NEW_RESIDENT_VALUE">
               <FloatLabel>
                 <InputText id="upload-new-name" v-model="uploadForm.newResidentName" required fluid />
@@ -268,6 +281,18 @@
         <template #title>{{ editingId ? 'Edit resident' : 'New resident' }}</template>
         <template #content>
           <form class="form-grid" @submit.prevent="handleSubmit">
+            <div class="field-block full">
+              <label class="field-label" for="r-unit">Unit</label>
+              <Select
+                id="r-unit"
+                v-model="form.unit_id"
+                :options="unitOptions"
+                optionLabel="label"
+                optionValue="value"
+                placeholder="Select a unit"
+                fluid
+              />
+            </div>
             <FloatLabel>
               <InputText id="r-name" v-model="form.name" required fluid />
               <label for="r-name">Name</label>
@@ -351,6 +376,7 @@
                     <span v-if="documentsByResidence[r.id]" class="lease-flag">Lease PDF</span>
                   </div>
                   <div class="resident-meta">
+                    <span v-if="unitName(r.unit_id)">{{ unitName(r.unit_id) }} · </span>
                     <span>Move-in: {{ r.start_date }}</span>
                     <span v-if="r.end_date"> · End: {{ r.end_date }}</span>
                     <span v-if="r.monthly_rent > 0"> · Rent: {{ formatCurrency(r.monthly_rent) }}/mo</span>
@@ -454,10 +480,11 @@ import ProgressSpinner from 'primevue/progressspinner'
 import Select from 'primevue/select'
 import SelectButton from 'primevue/selectbutton'
 import { useToast } from 'primevue/usetoast'
-import { documentApi } from '@/api/client'
+import { documentApi, unitApi } from '@/api/client'
 import { usePropertyStore } from '@/stores/property'
 import { useResidenceStore } from '@/stores/residence'
 import type { DocumentMeta } from '@/types/document'
+import type { Unit } from '@/types/unit'
 import type {
   CreateResidenceRequest,
   Residence,
@@ -481,6 +508,7 @@ const rosterOptions: { label: string; value: 'current' | 'former' }[] = [
   { label: 'Former', value: 'former' },
 ]
 const showResidentForm = computed(() => showAddForm.value || editingId.value !== null)
+const units = ref<Unit[]>([])
 const documentsByResidence = ref<Record<number, DocumentMeta>>({})
 const docBusyId = ref<number | null>(null)
 const fileInputs = ref<Record<number, HTMLInputElement | null>>({})
@@ -497,12 +525,29 @@ const uploadFileInput = ref<HTMLInputElement | null>(null)
 const uploadForm = ref({
   seedResidenceId: null as number | null,
   lockResident: false,
+  unitId: null as number | null,
   newResidentName: '',
   monthlyRent: 0,
   startDate: todayISO(),
   endDate: '',
   file: null as File | null,
 })
+
+const unitOptions = computed(() =>
+  units.value.map((u) => ({
+    label: u.name,
+    value: u.id,
+  })),
+)
+
+function unitName(unitId: number | null | undefined): string {
+  if (!unitId) return ''
+  return units.value.find((u) => u.id === unitId)?.name ?? ''
+}
+
+function defaultUnitId(): number | null {
+  return units.value[0]?.id ?? null
+}
 
 const residentSelectOptions = computed(() => {
   const opts = residenceStore.currentResidents.map((r) => ({
@@ -538,6 +583,7 @@ const canSubmitUpload = computed(() => {
     return false
   }
   if (uploadForm.value.endDate < uploadForm.value.startDate) return false
+  if (!uploadForm.value.unitId) return false
   if (uploadForm.value.seedResidenceId === NEW_RESIDENT_VALUE) {
     return uploadForm.value.newResidentName.trim().length > 0
   }
@@ -552,6 +598,7 @@ const displayedResidents = computed(() =>
 
 const form = ref<CreateResidenceRequest>({
   property_id: 0,
+  unit_id: null,
   name: '',
   phone: '',
   email: '',
@@ -643,9 +690,15 @@ watch(
     cancelLeaseEntry()
     rosterMode.value = 'current'
     documentsByResidence.value = {}
+    units.value = []
     // Keep URL deep-linkable without fighting the user mid-select.
     if (String(route.query.propertyId ?? '') !== String(id)) {
       router.replace({ name: 'residences', query: { propertyId: String(id) } })
+    }
+    try {
+      units.value = await unitApi.list(id)
+    } catch {
+      units.value = []
     }
     await residenceStore.fetchCurrentResidents(id)
     await residenceStore.fetchFormerResidents(id)
@@ -675,20 +728,26 @@ async function loadDocumentsForLoadedResidents() {
   documentsByResidence.value = next
 }
 
-function residentsWithLeasePdf(): Residence[] {
-  return residenceStore.currentResidents.filter((r) => documentsByResidence.value[r.id])
+function residentsWithLeasePdf(unitId?: number | null): Residence[] {
+  return residenceStore.currentResidents.filter((r) => {
+    if (!documentsByResidence.value[r.id]) return false
+    if (unitId == null) return true
+    return r.unit_id === unitId
+  })
 }
 
 function resetUploadForm(seedResidenceId: number | null = null, lockResident = false) {
   let start = todayISO()
   let end = ''
   let rent = 0
+  let unitId = defaultUnitId()
   if (seedResidenceId && seedResidenceId > 0) {
     const r = residenceStore.currentResidents.find((x) => x.id === seedResidenceId)
     if (r) {
       start = r.start_date || start
       end = r.end_date || ''
       rent = r.monthly_rent ?? 0
+      unitId = r.unit_id ?? unitId
     }
   }
   uploadForm.value = {
@@ -699,6 +758,7 @@ function resetUploadForm(seedResidenceId: number | null = null, lockResident = f
           ? residenceStore.currentResidents[0].id
           : NEW_RESIDENT_VALUE,
     lockResident,
+    unitId,
     newResidentName: '',
     monthlyRent: rent,
     startDate: start,
@@ -728,10 +788,11 @@ function cancelLeaseGuard() {
 }
 
 function startLeaseForResident(residenceId: number) {
-  const othersWithLease = residentsWithLeasePdf().filter((r) => r.id !== residenceId)
+  const resident = residenceStore.currentResidents.find((r) => r.id === residenceId)
+  const othersWithLease = residentsWithLeasePdf(resident?.unit_id).filter((r) => r.id !== residenceId)
   if (othersWithLease.length > 0) {
     pendingLeaseTarget.value = { kind: 'residence', id: residenceId }
-    leaseGuardMessage.value = `Another current resident already has a lease PDF (${othersWithLease
+    leaseGuardMessage.value = `Another current resident on this unit already has a lease PDF (${othersWithLease
       .map((r) => r.name)
       .join(', ')}). Adding another lease may overlap an active tenancy.`
     return
@@ -741,6 +802,10 @@ function startLeaseForResident(residenceId: number) {
 
 function startLeaseForProperty() {
   if (selectedPropertyId.value === null) return
+  if (units.value.length > 1) {
+    openLeaseChooser(null, false)
+    return
+  }
   const withLease = residentsWithLeasePdf()
   if (withLease.length > 0) {
     pendingLeaseTarget.value = { kind: 'property' }
@@ -825,6 +890,7 @@ async function submitUploadedLease() {
     if (residenceId === NEW_RESIDENT_VALUE) {
       const created = await residenceStore.createResident({
         property_id: selectedPropertyId.value,
+        unit_id: uploadForm.value.unitId,
         name: uploadForm.value.newResidentName.trim(),
         phone: '',
         email: '',
@@ -840,6 +906,7 @@ async function submitUploadedLease() {
       if (!existing) throw new Error('Resident not found')
       await residenceStore.updateResident(residenceId, {
         property_id: existing.property_id,
+        unit_id: uploadForm.value.unitId ?? existing.unit_id,
         name: existing.name,
         phone: existing.phone ?? '',
         email: existing.email ?? '',
@@ -948,6 +1015,7 @@ function resetForm() {
   editingId.value = null
   form.value = {
     property_id: selectedPropertyId.value ?? 0,
+    unit_id: defaultUnitId(),
     name: '',
     phone: '',
     email: '',
@@ -971,6 +1039,7 @@ function openEdit(r: Residence) {
   editingId.value = r.id
   form.value = {
     property_id: r.property_id,
+    unit_id: r.unit_id ?? defaultUnitId(),
     name: r.name,
     phone: r.phone ?? '',
     email: r.email ?? '',
@@ -992,6 +1061,7 @@ async function handleSubmit() {
 
   const data: CreateResidenceRequest = {
     property_id: selectedPropertyId.value,
+    unit_id: form.value.unit_id ?? defaultUnitId(),
     name: form.value.name.trim(),
     phone: form.value.phone.trim(),
     email: form.value.email.trim(),
@@ -1060,6 +1130,7 @@ async function confirmMoveOut() {
   const r = moveOutTarget.value
   const data: UpdateResidenceRequest = {
     property_id: r.property_id,
+    unit_id: r.unit_id,
     name: r.name,
     phone: r.phone,
     email: r.email,
@@ -1252,6 +1323,7 @@ async function confirmMoveOut() {
   justify-content: space-between;
   align-items: flex-start;
   gap: 1rem;
+  flex-wrap: wrap;
 }
 
 .resident-actions,
@@ -1259,8 +1331,9 @@ async function confirmMoveOut() {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  flex-shrink: 0;
+  flex-shrink: 1;
   justify-content: flex-end;
+  min-width: 0;
 }
 
 .lease-panel {
@@ -1342,6 +1415,19 @@ async function confirmMoveOut() {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+}
+
+@media (max-width: 767px) {
+  .resident-top,
+  .lease-panel {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .resident-actions,
+  .lease-panel-actions {
+    justify-content: flex-start;
+  }
 }
 
 @media (min-width: 768px) {

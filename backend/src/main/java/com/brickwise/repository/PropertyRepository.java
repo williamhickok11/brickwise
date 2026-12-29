@@ -40,6 +40,7 @@ public class PropertyRepository {
         p.setValueUpdatedAt(JdbcSupport.instant(rs, "value_updated_at"));
         Object mid = rs.getObject("main_image_id");
         if (mid != null) p.setMainImageId(((Number) mid).intValue());
+        p.setUnitCount(rs.getInt("unit_count"));
         p.setCreatedAt(JdbcSupport.instant(rs, "created_at"));
         p.setUpdatedAt(JdbcSupport.instant(rs, "updated_at"));
         return p;
@@ -48,6 +49,7 @@ public class PropertyRepository {
     private static final String SELECT = """
             SELECT id, name, address, property_type, default_mileage, current_value, value_updated_at,
                    (SELECT id FROM property_images WHERE property_id = properties.id AND is_main = TRUE LIMIT 1) AS main_image_id,
+                   (SELECT COUNT(*) FROM units WHERE property_id = properties.id) AS unit_count,
                    created_at, updated_at
             FROM properties
             """;
@@ -64,6 +66,7 @@ public class PropertyRepository {
                     VALUES (?, ?, ?, ?)
                     RETURNING id, name, address, property_type, default_mileage, current_value, value_updated_at,
                       (SELECT id FROM property_images WHERE property_id = properties.id AND is_main = TRUE LIMIT 1) AS main_image_id,
+                      (SELECT COUNT(*) FROM units WHERE property_id = properties.id) AS unit_count,
                       created_at, updated_at
                     """, MAPPER, property.getName(), property.getAddress(), property.getPropertyType(), property.getDefaultMileage());
         }

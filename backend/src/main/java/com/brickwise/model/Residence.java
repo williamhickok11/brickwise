@@ -13,6 +13,7 @@ import java.time.LocalDate;
 public class Residence {
     private int id;
     private int propertyId;
+    private Integer unitId;
     private String name;
     private String phone;
     private String email;
@@ -30,6 +31,8 @@ public class Residence {
     public void setId(int id) { this.id = id; }
     public int getPropertyId() { return propertyId; }
     public void setPropertyId(int propertyId) { this.propertyId = propertyId; }
+    public Integer getUnitId() { return unitId; }
+    public void setUnitId(Integer unitId) { this.unitId = unitId; }
     public String getName() { return name; }
     public void setName(String name) { this.name = name; }
     public String getPhone() { return phone; }

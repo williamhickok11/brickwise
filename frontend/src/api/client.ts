@@ -17,6 +17,7 @@ import type {
 import type { PropertyQBOMappingInput, QBOClass, QBOStatus, QBOSyncResult } from '@/types/qbo'
 import type { DocumentMeta } from '@/types/document'
 import type { PropertyImage } from '@/types/property_image'
+import type { CreateUnitRequest, Unit } from '@/types/unit'
 
 const client = axios.create({
   baseURL: '/api/v1',
@@ -49,6 +50,24 @@ export const propertyApi = {
 
   updateValue: (id: number, data: UpdatePropertyValueRequest): Promise<Property> => {
     return client.put(`/properties/${id}/value`, data).then((res) => res.data)
+  },
+}
+
+export const unitApi = {
+  list: (propertyId: number): Promise<Unit[]> => {
+    return client.get(`/properties/${propertyId}/units`).then((res) => res.data ?? [])
+  },
+
+  create: (propertyId: number, data: CreateUnitRequest): Promise<Unit> => {
+    return client.post(`/properties/${propertyId}/units`, data).then((res) => res.data)
+  },
+
+  update: (propertyId: number, unitId: number, data: CreateUnitRequest): Promise<Unit> => {
+    return client.put(`/properties/${propertyId}/units/${unitId}`, data).then((res) => res.data)
+  },
+
+  delete: (propertyId: number, unitId: number): Promise<void> => {
+    return client.delete(`/properties/${propertyId}/units/${unitId}`).then(() => undefined)
   },
 }
 
