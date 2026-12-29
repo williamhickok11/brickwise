@@ -11,14 +11,20 @@
         />
         <h1 class="page-title">{{ pageTitle }}</h1>
         <p class="page-subtitle">Update details, photos, financials, or remove this property</p>
-        <Button
-          v-if="property"
-          label="Residence and Leases"
-          icon="pi pi-home"
-          outlined
-          class="mt-2"
-          @click="goResidences"
-        />
+        <div v-if="property" class="header-actions mt-2">
+          <Button
+            label="Residence and Leases"
+            icon="pi pi-home"
+            outlined
+            @click="goResidences"
+          />
+          <Button
+            label="Financials"
+            icon="pi pi-dollar"
+            outlined
+            @click="openFinancials"
+          />
+        </div>
       </div>
     </div>
 
@@ -155,148 +161,6 @@
         </template>
       </Card>
 
-      <Card class="mb-4">
-        <template #title>Financials</template>
-        <template #content>
-          <form class="financials-form" @submit.prevent="saveFinancials">
-            <h4 class="form-section-title">Property value</h4>
-            <div class="form-stack">
-              <FloatLabel>
-                <InputNumber
-                  id="edit-current-value"
-                  v-model="financialsForm.current_value"
-                  mode="currency"
-                  currency="USD"
-                  locale="en-US"
-                  :min="0"
-                  class="w-full"
-                  fluid
-                />
-                <label for="edit-current-value">Current value</label>
-              </FloatLabel>
-              <FloatLabel>
-                <DatePicker
-                  id="edit-value-updated"
-                  v-model="valueUpdatedModel"
-                  dateFormat="yy-mm-dd"
-                  showIcon
-                  fluid
-                />
-                <label for="edit-value-updated">Value as of</label>
-              </FloatLabel>
-            </div>
-
-            <h4 class="form-section-title">Mortgage</h4>
-            <div class="form-stack">
-              <FloatLabel>
-                <InputNumber
-                  id="edit-current-balance"
-                  v-model="financialsForm.mortgage.current_balance"
-                  mode="currency"
-                  currency="USD"
-                  locale="en-US"
-                  :min="0"
-                  class="w-full"
-                  fluid
-                />
-                <label for="edit-current-balance">Current balance</label>
-              </FloatLabel>
-              <FloatLabel>
-                <InputNumber
-                  id="edit-original-loan"
-                  v-model="financialsForm.mortgage.original_loan"
-                  mode="currency"
-                  currency="USD"
-                  locale="en-US"
-                  :min="0"
-                  class="w-full"
-                  fluid
-                />
-                <label for="edit-original-loan">Original loan</label>
-              </FloatLabel>
-              <FloatLabel>
-                <InputNumber
-                  id="edit-interest-rate"
-                  v-model="financialsForm.mortgage.interest_rate"
-                  suffix="%"
-                  :min="0"
-                  :max="100"
-                  :maxFractionDigits="3"
-                  class="w-full"
-                  fluid
-                />
-                <label for="edit-interest-rate">Interest rate</label>
-              </FloatLabel>
-              <FloatLabel>
-                <InputNumber
-                  id="edit-monthly-pi"
-                  v-model="financialsForm.mortgage.monthly_pi"
-                  mode="currency"
-                  currency="USD"
-                  locale="en-US"
-                  :min="0"
-                  class="w-full"
-                  fluid
-                />
-                <label for="edit-monthly-pi">Monthly P&amp;I</label>
-              </FloatLabel>
-              <FloatLabel>
-                <InputNumber
-                  id="edit-monthly-payment"
-                  v-model="financialsForm.mortgage.monthly_payment"
-                  mode="currency"
-                  currency="USD"
-                  locale="en-US"
-                  :min="0"
-                  class="w-full"
-                  fluid
-                />
-                <label for="edit-monthly-payment">Monthly payment (incl. escrow)</label>
-              </FloatLabel>
-              <FloatLabel>
-                <DatePicker
-                  id="edit-balance-as-of"
-                  v-model="balanceAsOfModel"
-                  dateFormat="yy-mm-dd"
-                  showIcon
-                  fluid
-                />
-                <label for="edit-balance-as-of">Balance as of</label>
-              </FloatLabel>
-              <FloatLabel>
-                <InputText
-                  id="edit-lender"
-                  v-model="financialsForm.mortgage.lender"
-                  class="w-full"
-                  fluid
-                />
-                <label for="edit-lender">Lender</label>
-              </FloatLabel>
-            </div>
-
-            <div class="dialog-actions">
-              <Button
-                type="submit"
-                label="Save financials"
-                icon="pi pi-check"
-                size="large"
-                :loading="savingFinancials"
-              />
-              <Button
-                v-if="hasMortgage"
-                type="button"
-                label="Remove mortgage"
-                icon="pi pi-trash"
-                outlined
-                size="large"
-                :loading="savingFinancials"
-                @click="removeMortgage"
-              />
-            </div>
-          </form>
-        </template>
-      </Card>
-
       <Card class="danger-card">
         <template #title>Delete property</template>
         <template #content>
@@ -314,6 +178,152 @@
           />
         </template>
       </Card>
+
+      <Dialog
+        v-model:visible="showFinancials"
+        class="financials-dialog"
+        modal
+        header="Financials"
+        :style="{ width: 'min(100%, 42rem)' }"
+        :breakpoints="{ '768px': '95vw' }"
+      >
+        <form class="financials-form" @submit.prevent="saveFinancials">
+          <h4 class="form-section-title">Property value</h4>
+          <div class="form-stack">
+            <FloatLabel>
+              <InputNumber
+                id="edit-current-value"
+                v-model="financialsForm.current_value"
+                mode="currency"
+                currency="USD"
+                locale="en-US"
+                :min="0"
+                class="w-full"
+                fluid
+              />
+              <label for="edit-current-value">Current value</label>
+            </FloatLabel>
+            <FloatLabel>
+              <DatePicker
+                id="edit-value-updated"
+                v-model="valueUpdatedModel"
+                dateFormat="yy-mm-dd"
+                showIcon
+                fluid
+              />
+              <label for="edit-value-updated">Value as of</label>
+            </FloatLabel>
+          </div>
+
+          <h4 class="form-section-title">Mortgage</h4>
+          <div class="form-stack">
+            <FloatLabel>
+              <InputNumber
+                id="edit-current-balance"
+                v-model="financialsForm.mortgage.current_balance"
+                mode="currency"
+                currency="USD"
+                locale="en-US"
+                :min="0"
+                class="w-full"
+                fluid
+              />
+              <label for="edit-current-balance">Current balance</label>
+            </FloatLabel>
+            <FloatLabel>
+              <InputNumber
+                id="edit-original-loan"
+                v-model="financialsForm.mortgage.original_loan"
+                mode="currency"
+                currency="USD"
+                locale="en-US"
+                :min="0"
+                class="w-full"
+                fluid
+              />
+              <label for="edit-original-loan">Original loan</label>
+            </FloatLabel>
+            <FloatLabel>
+              <InputNumber
+                id="edit-interest-rate"
+                v-model="financialsForm.mortgage.interest_rate"
+                suffix="%"
+                :min="0"
+                :max="100"
+                :maxFractionDigits="3"
+                class="w-full"
+                fluid
+              />
+              <label for="edit-interest-rate">Interest rate</label>
+            </FloatLabel>
+            <FloatLabel>
+              <InputNumber
+                id="edit-monthly-pi"
+                v-model="financialsForm.mortgage.monthly_pi"
+                mode="currency"
+                currency="USD"
+                locale="en-US"
+                :min="0"
+                class="w-full"
+                fluid
+              />
+              <label for="edit-monthly-pi">Monthly P&amp;I</label>
+            </FloatLabel>
+            <FloatLabel>
+              <InputNumber
+                id="edit-monthly-payment"
+                v-model="financialsForm.mortgage.monthly_payment"
+                mode="currency"
+                currency="USD"
+                locale="en-US"
+                :min="0"
+                class="w-full"
+                fluid
+              />
+              <label for="edit-monthly-payment">Monthly payment (incl. escrow)</label>
+            </FloatLabel>
+            <FloatLabel>
+              <DatePicker
+                id="edit-balance-as-of"
+                v-model="balanceAsOfModel"
+                dateFormat="yy-mm-dd"
+                showIcon
+                fluid
+              />
+              <label for="edit-balance-as-of">Balance as of</label>
+            </FloatLabel>
+            <FloatLabel>
+              <InputText
+                id="edit-lender"
+                v-model="financialsForm.mortgage.lender"
+                class="w-full"
+                fluid
+              />
+              <label for="edit-lender">Lender</label>
+            </FloatLabel>
+          </div>
+
+          <div class="dialog-actions">
+            <Button
+              type="submit"
+              label="Save financials"
+              icon="pi pi-check"
+              size="large"
+              :loading="savingFinancials"
+            />
+            <Button
+              v-if="hasMortgage"
+              type="button"
+              label="Remove mortgage"
+              icon="pi pi-trash"
+              outlined
+              size="large"
+              :loading="savingFinancials"
+              @click="removeMortgage"
+            />
+          </div>
+        </form>
+      </Dialog>
     </template>
   </div>
 </template>
@@ -326,6 +336,7 @@ import { useToast } from 'primevue/usetoast'
 import Button from 'primevue/button'
 import Card from 'primevue/card'
 import DatePicker from 'primevue/datepicker'
+import Dialog from 'primevue/dialog'
 import InputText from 'primevue/inputtext'
 import InputNumber from 'primevue/inputnumber'
 import Select from 'primevue/select'
@@ -349,6 +360,7 @@ const property = ref<Property | null>(null)
 const loadingProperty = ref(true)
 const loadError = ref<string | null>(null)
 const savingFinancials = ref(false)
+const showFinancials = ref(false)
 const hasMortgage = ref(false)
 const images = ref<PropertyImage[]>([])
 const loadingImages = ref(false)
@@ -604,6 +616,17 @@ function goResidences() {
   router.push({ name: 'residences', query: { propertyId: String(property.value.id) } })
 }
 
+async function openFinancials() {
+  if (!property.value) return
+  financialsForm.value.current_value = property.value.current_value ?? 0
+  financialsForm.value.value_updated_at = property.value.value_updated_at
+    ? property.value.value_updated_at.split('T')[0]
+    : todayISO()
+  financialsForm.value.mortgage = emptyMortgage()
+  await loadMortgage(property.value.id)
+  showFinancials.value = true
+}
+
 async function saveDetails() {
   if (!property.value) return
   try {
@@ -719,6 +742,12 @@ watch(
 
 .back-link {
   margin: 0 0 0.35rem -0.5rem;
+}
+
+.header-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
 }
 
 .section-help {
@@ -843,6 +872,18 @@ watch(
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 1.25rem;
+  }
+}
+</style>
+
+<style>
+@media (max-width: 767px) {
+  .p-dialog-mask:has(.financials-dialog) {
+    padding-bottom: var(--nav-height-safe);
+  }
+
+  .financials-dialog.p-dialog {
+    max-height: calc(100dvh - var(--nav-height-safe) - 2rem);
   }
 }
 </style>
